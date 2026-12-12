@@ -1187,7 +1187,7 @@
 
   #view-lavori{ position:fixed; inset:0; overflow-y:auto; -webkit-overflow-scrolling:touch;
     scrollbar-width:thin; scrollbar-color:var(--faint) transparent; }
-  .lavori-main{ max-width:1100px; margin:0 auto; padding:6.5rem 1.5rem 6rem; min-height:100%; }
+  .lavori-main{ display:block; max-width:1100px; margin:0 auto; padding:6.5rem 1.5rem 6rem; min-height:100%; }   /* block: i pezzi stanno uno sotto l'altro (il main delle altre viste è una riga centrata) */
   .lavori-head h1{
     font-size:clamp(34px, 7vw, 72px); font-weight:600; letter-spacing:-0.03em; line-height:1;
     margin-bottom:0.8rem;
@@ -1214,6 +1214,41 @@
   .lavori-empty{ border:1px solid var(--ink); padding:1.2rem 1.4rem; max-width:52ch; font-size:13px; line-height:1.6; }
   .lavori-empty a{ color:var(--ink); }
   .lavori-empty code{ font-family:var(--mono); font-size:11.5px; background:#f2f2f2; padding:0 0.25rem; }
+
+  /* LA PORTA dei lavori: il lavoro finito, presentato per intero (il suo modello 3D da girare
+     e il collegamento al debrief), e sotto l'ingresso a orbit (lavori-prototipo.html) con i due
+     tasti uguali dell'entrata: con le mani, oppure l'elenco. Niente che non esista già. */
+  .lavori-porta{
+    display:grid; grid-template-columns:minmax(0, 1.3fr) minmax(0, 1fr); gap:1.4rem 2.4rem; align-items:end;
+    border-top:1px solid var(--ink); padding-top:1rem; margin-bottom:3.2rem;
+  }
+  .lp-modello{ position:relative; aspect-ratio:4/3; border:1px solid var(--line); background:#f2f2f2; overflow:hidden; }
+  .lp-modello model-viewer{ display:block; width:100%; height:100%; background:#f2f2f2; --poster-color:transparent; --progress-bar-color:var(--ink); }
+  .lp-testo{ display:flex; flex-direction:column; align-items:flex-start; gap:0.7rem; }
+  .lp-meta{ display:flex; gap:0.8rem; align-items:baseline; font-size:11px; color:var(--faint); }
+  .lp-meta .no{ color:var(--ink); font-weight:600; }
+  .lp-testo h2{ font-size:clamp(28px, 4vw, 52px); font-weight:600; letter-spacing:-0.025em; line-height:1; }
+  .lp-riga{ font-size:14px; line-height:1.6; max-width:36ch; }
+  .lp-cta{
+    font-size:clamp(18px, 2.2vw, 24px); font-weight:600; letter-spacing:-0.01em;
+    text-decoration:none; border-bottom:2px solid var(--ink); padding-bottom:0.1rem; margin-top:0.4rem;
+  }
+  .lp-cta:hover{ color:var(--faint); border-bottom-color:var(--faint); }
+  .lavori-orbit{ display:flex; flex-direction:column; align-items:flex-start; gap:0.8rem; border-top:1px solid var(--line); padding-top:1.4rem; margin-bottom:3.2rem; }
+  .lo-testo{ font-size:clamp(20px, 2.8vw, 30px); font-weight:600; letter-spacing:-0.025em; line-height:1.12; max-width:24em; }
+  .lavori-orbit .lavori-sub{ margin-bottom:0.4rem; }
+  .lavori-tasti{ display:flex; flex-wrap:wrap; gap:0.6rem; }
+  /* gli stessi tasti dell'entrata (.ent-tasto) */
+  .lavori-tasto{
+    font-size:14px; padding:0.7rem 1.2rem; text-decoration:none;
+    border:1px solid var(--ink); background:var(--paper); color:var(--ink);
+  }
+  .lavori-tasto.pieno{ background:var(--ink); color:var(--paper); }
+  .lavori-tasto:hover{ color:var(--ink); }
+  .lavori-tasto.pieno:hover{ color:var(--paper); }
+  @media (max-width:760px){
+    .lavori-porta{ grid-template-columns:minmax(0, 1fr); }
+  }
 
   /* scheda progetto: stesso <dialog> bianco del resto del sito */
   #projCase .pc-inner{
@@ -1666,7 +1701,12 @@ const I18N = {
     scanNoHands:'nessuna mano in vista', scanFar:'avvicina la mano', scanBoth:'indice', scanClick:'clic', scanDrag:'trascino…',
     scanTwo:'traccio 2 mani', scanOne:'traccio 1 mano',
     lavoriTitle:'lavori',
-    lavoriSub:"Progetti di interior e product design: il brief, il processo, il risultato — e, quando c'è, il modello 3D da girare tra le mani o da mettere nella tua stanza.",
+    lavoriSub:'per ora un lavoro finito: forma. gli altri entrano qui quando hanno un risultato da mostrare.',
+    /* MODIFICA: la porta dei lavori (il lavoro finito e l'ingresso a orbit) */
+    lpTipo:'progetto', lpForma:'un manico per coltello che cresce dalla scansione della mano che lo impugna.', lpDebrief:'leggi il debrief →',
+    loTesto:'gli altri lavori girano intorno alla tua mano',
+    loSub:"orbit è una bozza: accendi la camera, ruota il polso per scegliere, pizzica per aprire. dentro ci sono anche lavori ancora in corso. senza camera c'è l'elenco.",
+    loEntra:'entra in orbit', loElenco:"vedi l'elenco",
     lavoriEmpty:'I progetti stanno arrivando: li sto fotografando, scansionando in 3D e scrivendo. Nel frattempo <a href="#contatti" onclick="showView(\'contatti\');return false;">scrivimi</a> — o esplora <a href="#archivio" onclick="showView(\'archivio\');return false;">l\'archivio</a>.',
     lavoriEmptyEdit:'Nessun progetto pubblico (lo vedi perché sei in modalità modifica). In Obsidian, nella nota del progetto metti <code>type: progetto</code> e <code>pubblica: true</code>, incorpora le immagini e lancia <code>sincronizza-archivio.bat</code>. Modello pronto: <code>Modello progetto sito.md</code>.',
     viewLabelLavori:'lavori',
@@ -1771,7 +1811,11 @@ const I18N = {
     scanNoHands:'no hands in view', scanFar:'bring your hand closer', scanBoth:'index', scanClick:'click', scanDrag:'dragging…',
     scanTwo:'tracking 2 hands', scanOne:'tracking 1 hand',
     lavoriTitle:'work',
-    lavoriSub:'Interior and product design projects: the brief, the process, the result — and, when there is one, the 3D model to turn in your hands or place in your room.',
+    lavoriSub:'one finished piece for now: forma. the others come in here when they have a result to show.',
+    lpTipo:'project', lpForma:'a knife handle grown from a scan of the hand that holds it.', lpDebrief:'read the debrief →',
+    loTesto:'the rest of the work turns around your hand',
+    loSub:'orbit is a draft: turn on the camera, turn your wrist to choose, pinch to open. it also holds work still in progress. without a camera there is the list.',
+    loEntra:'enter orbit', loElenco:'see the list',
     lavoriEmpty:'Projects are on their way: I\'m photographing, 3D-scanning and writing them up. Meanwhile, <a href="#contatti" onclick="showView(\'contatti\');return false;">write to me</a> — or explore <a href="#archivio" onclick="showView(\'archivio\');return false;">the archive</a>.',
     lavoriEmptyEdit:'No public projects yet (you see this because you are in edit mode). In Obsidian, set <code>type: progetto</code> and <code>pubblica: true</code> in the project note, embed the images and run <code>sincronizza-archivio.bat</code>. Template: <code>Modello progetto sito.md</code>.',
     viewLabelLavori:'work',
@@ -4620,8 +4664,29 @@ function scriviDecodificabile(el, testo, durata){
 <main class="lavori-main">
   <div class="lavori-head">
     <h1 data-i18n="lavoriTitle">lavori</h1>
-    <p class="lavori-sub" data-i18n="lavoriSub">Progetti di interior e product design: il brief, il processo, il risultato — e, quando c'è, il modello 3D da girare tra le mani o da mettere nella tua stanza.</p>
+    <p class="lavori-sub" data-i18n="lavoriSub">per ora un lavoro finito: forma. gli altri entrano qui quando hanno un risultato da mostrare.</p>
   </div>
+  <!-- LA PORTA: il lavoro finito. Il modello 3D si carica solo quando la sezione si vede
+       (vedi "la porta" nello script LAVORI). MODIFICA: i testi sono le chiavi lp… e lo… nel dizionario I18N.
+       Quando arriva un altro lavoro finito, aggiungi qui un altro <article class="lavori-porta">. -->
+  <article class="lavori-porta" id="lavoriPorta">
+    <div class="lp-modello" id="lpModello" data-modello="modelli/forma_titanio.glb" data-luce="modelli/forma_luce.hdr"></div>
+    <div class="lp-testo">
+      <p class="lp-meta"><span class="no">P01</span><span>2026</span><span data-i18n="lpTipo">progetto</span></p>
+      <h2>forma</h2>
+      <p class="lp-riga" data-i18n="lpForma">un manico per coltello che cresce dalla scansione della mano che lo impugna.</p>
+      <a class="lp-cta" href="debrief.html?p=forma" data-i18n="lpDebrief" data-sosta>leggi il debrief →</a>
+    </div>
+  </article>
+  <!-- l'ingresso a orbit (lavori-prototipo.html): i lavori intorno alla mano, oppure l'elenco -->
+  <section class="lavori-orbit" aria-labelledby="loTesto">
+    <p class="lo-testo" id="loTesto" data-i18n="loTesto">gli altri lavori girano intorno alla tua mano</p>
+    <p class="lavori-sub" data-i18n="loSub">orbit è una bozza: accendi la camera, ruota il polso per scegliere, pizzica per aprire. dentro ci sono anche lavori ancora in corso. senza camera c'è l'elenco.</p>
+    <div class="lavori-tasti">
+      <a class="lavori-tasto pieno" href="lavori-prototipo.html" data-i18n="loEntra" data-sosta>entra in orbit</a>
+      <a class="lavori-tasto" href="lavori-prototipo.html?elenco" data-i18n="loElenco" data-sosta>vedi l'elenco</a>
+    </div>
+  </section>
   <div class="proj-grid" id="projGrid"></div>
   <div class="lavori-empty" id="lavoriEmpty" hidden></div>
 </main>
@@ -4681,8 +4746,9 @@ function scriviDecodificabile(el, testo, durata){
   function render(){
     grid.innerHTML = '';
     if (!PROJECTS.length){
-      vuoto.hidden = false;
-      vuoto.innerHTML = window.EDIT_MODE ? t('lavoriEmptyEdit') : t('lavoriEmpty');
+      /* senza progetti da Obsidian resta la porta (forma + orbit): l'avviso serve solo a chi modifica */
+      vuoto.hidden = !window.EDIT_MODE;
+      if (window.EDIT_MODE) vuoto.innerHTML = t('lavoriEmptyEdit');
       return;
     }
     vuoto.hidden = true;
@@ -4765,6 +4831,27 @@ function scriviDecodificabile(el, testo, durata){
     corrente = null;
     if (/^#lavori\//.test(location.hash)) safeReplaceHash('#lavori');
   });
+
+  /* ---- la porta: il modello del lavoro finito ----
+     Si carica solo quando la sezione lavori si vede davvero (chi resta nell'archivio non
+     scarica nulla), con la stessa luce del suo debrief (debrief.html). Se il modello non
+     arriva, il riquadro resta vuoto e il collegamento al debrief funziona lo stesso. */
+  const porta = document.getElementById('lpModello');
+  if (porta && 'IntersectionObserver' in window){
+    const guarda = new IntersectionObserver(voci => {
+      if (!voci.some(v => v.isIntersecting)) return;
+      guarda.disconnect();
+      loadModelViewer().then(() => {
+        const mv = buildModelViewer({ src: porta.dataset.modello, alt: 'forma' });
+        mv.removeAttribute('ar');                        /* un manico non si appoggia sul pavimento */
+        mv.setAttribute('environment-image', porta.dataset.luce);
+        mv.setAttribute('tone-mapping', 'agx');
+        mv.setAttribute('shadow-intensity', '0');
+        porta.appendChild(mv);
+      }).catch(() => {});
+    });
+    guarda.observe(porta);
+  }
 
   window.renderLavori = render;
   render();

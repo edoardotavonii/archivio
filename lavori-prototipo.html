@@ -1,0 +1,1611 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>lavori — Edoardo Tavoni</title>
+<!-- la stessa favicon inline del sito (index.html): senza, il browser chiede /favicon.ico e riceve un 404 -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23ffffff'/%3E%3Crect x='7' y='7' width='18' height='18' fill='%230a0a0a'/%3E%3C/svg%3E">
+<!-- ==================================================================
+     PROTOTIPO "LAVORI": una mano tiene i lavori, l'altra sceglie
+     ==================================================================
+     Si apre dalla sezione lavori del sito (index.html, "entra in orbit"; con
+     ?elenco si apre subito l'elenco). Riferimento: reel
+     "Orbiting" di cure.visual; la sua rete TouchDesigner rifatta nel
+     browser con Three.js:
+
+       Video Device In TOP        → camera a tutto schermo (il <video> sotto)
+       Nvidia Background TOP      → MediaPipe ImageSegmenter (persona/sfondo)
+       Rectangle + Constant MAT   → un piano a z = 0 con alphaTest 0.5: dove
+         con Discard Pixels (.5)    c'è la persona scrive solo la profondità,
+                                    così le carte che le passano dietro spariscono
+       Transform + Rotate Y       → le carte su un anello invisibile che gira
+                                    su Y intorno alla mano
+       Camera → Render → Over     → camera prospettica vicina (prospettiva forte)
+
+     UNA MANO SOLA (la ghiera)
+       - la mano che TIENE: l'anello le sta intorno, la segue e scala con
+         la sua grandezza. Appena compare, la carta più vicina viene davanti,
+         grande, e il titolo in basso diventa quel lavoro
+       - RUOTA IL POLSO come una manopola: l'anello scatta alla carta dopo o
+         prima (GHIERA_*). Torni dritto e resta lì
+       - PIZZICA con la stessa mano: si apre la carta davanti. A progetto
+         aperto la stessa mano fa da cursore: pizzico sull'immagine o sul
+         collegamento → il progetto; pizzico fuori → si torna all'anello
+       - senza mani l'anello sparisce; le carte girano piano (ROTAZIONE)
+       - una seconda mano, se c'è, può ancora indicare e pizzicare una carta
+       - ogni carta è un progetto (PROGETTI si ripete sull'anello)
+       - le mani: linee tra le articolazioni, inchiostro su un alone di carta
+
+     LA LINGUA È QUELLA DEL SITO (index.html è la fonte: se cambia là, cambia qui)
+       - colori, carattere, pesi, tutto minuscolo; la stessa testata in ogni schermata
+       - l'avvio come l'entrata del sito: invito con due tasti uguali, la camera
+         si chiede dal tasto, barra con l'avanzamento vero, l'elenco sempre lì
+       - la guida dei gesti è lo stesso riquadro (.guida-gesti) con la mano
+         fantasma tratteggiata sulla mano di chi guarda; "come" la riapre
+       - il cursore è quello del sito (.hand-cursor); fermo su un tasto vale un
+         clic ("tieni fermo", SOSTA_TASTI)
+       - le parole dei gesti: muovi, pizzica, tieni fermo; in più, solo qui,
+         "ruota il polso"
+       - sopra la camera i testi stanno su cartellini di carta (come .scan-ui);
+         a progetto aperto la camera sbianca dietro (VELO), come un foglio
+
+     HAND TRACKING
+       - il modello delle mani gira in mani-worker.js (lo stesso del sito),
+         in un filo a parte; se il worker non parte si ripiega sulla pagina
+       - filtro One Euro su posizione, grandezza e inclinazione della mano
+         che tiene e sul cursore
+       - se la mano sparisce per un attimo l'anello resta (TOLLERANZA ms)
+
+     Da tastiera: ← → scelgono la carta precedente/successiva, Esc la lascia.
+     Senza camera: elenco semplice.
+     Tutto resta sul dispositivo: nessuna immagine viene salvata o inviata.
+
+     MODIFICA: GIRI (quante volte i progetti si ripetono sull'anello),
+     ROTAZIONE (°/s), INCLINAZIONE, RAGGIO e LATO (in palmi), PROPORZIONE,
+     VERSO_CAMERA (0 = rivolte fuori, 1 = verso la camera), DIST (più
+     piccolo = prospettiva più forte), PIZZICO, INCHIOSTRO e CARTA (le mani),
+     VELO, SOSTA_MS. I testi stanno in TESTI (it / en).
+     Le carte senza immagine hanno un segnaposto: l'anteprima va in texCarta().
+     ================================================================== -->
+<style>
+/* IL LINGUAGGIO È QUELLO DEL SITO (index.html): stessi colori, stesso carattere, tutto
+   minuscolo, titoli a peso 600 e stretti, tasti .ent-tasto, collegamenti sottolineati,
+   cursore .hand-cursor, guida .guida-gesti. Le misure in rem valgono come nel sito
+   (html a 16px, il testo del body a 13px). Se cambi un valore là, cambialo anche qui. */
+:root{
+  --font: Helvetica, "Helvetica Neue", Arial, sans-serif;
+  --paper:#ffffff; --ink:#0a0a0a; --faint:#6b6b6b; --line:#e3e3e3;   /* gli stessi nomi e valori del sito, che non ha tema scuro */
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%}
+body{background:var(--paper);color:var(--ink);font-family:var(--font);font-size:13px;line-height:1.55;letter-spacing:.01em;-webkit-font-smoothing:antialiased;overflow:hidden}
+::selection{background:var(--ink);color:var(--paper)}
+:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+a{color:inherit}
+button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
+[hidden]{display:none!important}
+
+/* ---- la camera a tutto schermo, la scena e le mani ---- */
+#cam,#stage,#punti{position:fixed;inset:0;width:100%;height:100%;display:block}
+#cam{object-fit:cover;transform:scaleX(-1);background:var(--line)}
+#punti{pointer-events:none}
+
+/* ---- la testata del sito: la stessa in ogni schermata, anche sopra la camera ---- */
+.testata{position:fixed;inset:0 0 auto 0;display:flex;justify-content:space-between;align-items:baseline;gap:1rem;padding:1.3rem 1.5rem;z-index:10;background:var(--paper)}
+body.camera .testata{border-bottom:1px solid var(--line)}
+.wordmark{font-weight:600;letter-spacing:-.01em;text-decoration:none}
+.sitenav{display:flex;gap:1.1rem}
+.sitenav a{text-decoration:none;font-size:12px;color:var(--faint);border-bottom:1px solid transparent}
+.sitenav a:hover{color:var(--ink);border-bottom-color:var(--ink)}
+.sitenav a.current{color:var(--ink);border-bottom-color:var(--ink)}
+
+/* ---- sopra la camera: cartellini di carta, come le etichette del sito (.scan-ui) ---- */
+/* il lavoro che hai davanti: in basso a sinistra */
+.cartellino{position:fixed;left:1.5rem;bottom:1.3rem;z-index:3;max-width:min(calc(100vw - 3rem),28rem);background:var(--paper);border:1px solid var(--line);padding:.65rem .9rem .7rem;pointer-events:none}
+#kind{display:flex;gap:.8rem;font-size:11px;color:var(--faint);font-variant-numeric:tabular-nums}
+#title{font-size:clamp(22px,3.4vw,40px);font-weight:600;letter-spacing:-.025em;line-height:1.05;margin-top:.15rem}
+#hint{font-size:11px;color:var(--faint);margin-top:.4rem}
+body.guida #hint{display:none}   /* mentre c'è la guida, il promemoria è di troppo */
+/* la guida sta in basso al centro, come nel sito: se lo schermo non è largo abbastanza per tutti e due,
+   il cartellino le lascia il posto e sale sotto la testata */
+@media (max-width:1500px){ body.guida .cartellino{bottom:auto;top:4.9rem} }
+/* i comandi: in basso a destra, dove il sito tiene "come" e lo stato della camera */
+.comandi{position:fixed;right:1.5rem;bottom:1.3rem;z-index:3;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.3rem;max-width:min(calc(100vw - 3rem),24rem)}
+.comandi > *{font-size:10px;background:var(--paper);border:1px solid var(--line);padding:.2rem .4rem}
+.comandi button{color:var(--ink);text-decoration:underline;text-underline-offset:2px}
+.comandi #status{color:var(--faint)}
+.comandi #status:empty{display:none}
+@media (max-width:700px){
+  .cartellino{left:1rem;bottom:1rem;max-width:calc(100vw - 2rem)}
+  .comandi{right:1rem;bottom:auto;top:4.4rem}
+  body.guida .cartellino{top:6.6rem}   /* sotto i comandi */
+  .guida-gesti{bottom:1rem}
+}
+
+/* ---- le schermate di carta: l'avvio e l'elenco ---- */
+.panel{position:fixed;inset:0;z-index:5;background:var(--paper);overflow-x:hidden;overflow-y:auto}
+
+/* L'AVVIO: lo stesso disegno dell'entrata del sito (L'ENTRATA v2 in index.html).
+   Un passo alla volta, in #start[data-fase]: invito (due tasti uguali) → carica
+   (la barra con l'avanzamento vero). L'elenco è sempre a portata di mano. */
+#start{display:flex;flex-direction:column;align-items:center;padding:5rem 0 1.5rem}
+#start .ent-in{margin:auto;max-width:100%;display:flex;flex-direction:column;align-items:center;gap:1.4rem}
+#start .ent-testo{font-size:clamp(20px,2.8vw,30px);font-weight:600;letter-spacing:-.025em;line-height:1.12;max-width:24em;text-align:center;text-wrap:balance;padding:0 1.5rem}
+#start .ent-sub{margin-top:-1.1rem;font-size:13px;line-height:1.5;color:var(--faint);text-align:center;max-width:34em;padding:0 1.5rem}
+#start .ent-scena{position:relative;width:min(36rem,calc(100vw - 3rem));height:min(16rem,32vh)}
+#start .ent-scena canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#start .ent-dida{font-size:15px;font-weight:600;min-height:1.4em;text-align:center;padding:0 1.5rem;margin-top:-.6rem}
+#start .ent-carica{display:none;flex-direction:column;align-items:center;gap:.4rem;font-size:12px;color:var(--faint);font-variant-numeric:tabular-nums}
+#start .ent-barra{width:min(14rem,60vw);height:2px;background:var(--line);position:relative;overflow:hidden}
+#start .ent-barra i{position:absolute;inset:0 auto 0 0;width:0;background:var(--ink);transition:width .3s ease}
+#start .ent-scelte{display:none;flex-wrap:wrap;justify-content:center;gap:.6rem;padding:0 1.5rem}
+.ent-tasto{font:inherit;font-size:14px;padding:.7rem 1.2rem;cursor:pointer;border:1px solid var(--ink);background:var(--paper);color:var(--ink);text-decoration:none;display:inline-block}
+.ent-tasto.pieno{background:var(--ink);color:var(--paper)}
+/* l'uscita verso l'elenco: un collegamento sottolineato, come "entra col mouse" nel sito */
+.ent-senza{font:inherit;font-size:13px;color:var(--ink);padding:6px 4px;text-decoration:underline;text-underline-offset:3px}
+#start[data-fase="invito"] .ent-scelte{display:flex}
+#start[data-fase="invito"] .ent-senza{display:none}   /* nell'invito c'è già il tasto */
+#start[data-fase="carica"] .ent-carica{display:flex}
+@media (max-height:600px){ #start .ent-scena{height:26vh} }
+
+/* L'ELENCO: il titolo come nella sezione lavori del sito, le voci divise da un filo */
+#list .lista-in{max-width:1100px;margin:0 auto;padding:6.5rem 1.5rem 6rem}
+#list h1{font-size:clamp(34px,7vw,72px);font-weight:600;letter-spacing:-.03em;line-height:1;margin-bottom:.8rem}
+#list .azioni{display:flex;flex-wrap:wrap;gap:.8rem 1.2rem;align-items:center;margin:0 0 2.4rem;font-size:12px;line-height:1.6;color:var(--faint)}
+#list ol{list-style:none;max-width:760px}
+#list li{display:flex;gap:1rem;align-items:baseline;border-top:1px solid var(--line);padding:.9rem 0}
+#list li:last-child{border-bottom:1px solid var(--line)}
+#list li .i{color:var(--faint);font-size:11px;width:2.5em;flex:none;font-variant-numeric:tabular-nums}
+#list li .n{font-size:clamp(20px,4vw,32px);font-weight:600;letter-spacing:-.02em;line-height:1.1}
+#list li .n a{text-decoration:none;border-bottom:2px solid transparent}
+#list li .n a:hover,#list li .n a:focus-visible{border-bottom-color:var(--ink)}
+#list li .k{color:var(--faint);font-size:11px;margin-left:auto;flex:none}
+
+/* ---- la carta che diventa il progetto: la camera sbianca dietro (un foglio di carta,
+   come le schede del sito), il testo entra a destra ---- */
+#velo{position:fixed;inset:0;background:var(--paper);opacity:0;pointer-events:none}
+#progetto{position:fixed;right:1.5rem;top:50%;transform:translateY(-50%);width:min(34vw,420px);opacity:0;pointer-events:none}
+#pKind{font-size:11px;color:var(--faint);font-variant-numeric:tabular-nums}
+#progetto h2{font-size:clamp(28px,4vw,52px);font-weight:600;letter-spacing:-.025em;line-height:1;margin:.4rem 0 1.1rem}
+#pTesto{font-size:14px;line-height:1.6;margin:0 0 1.5rem;max-width:36ch}
+/* il collegamento: grande, perché lo si colpisce con la mano (come .pc-cta e "entra" nel sito) */
+#pLink{display:inline-block;pointer-events:auto;font-size:clamp(18px,2.2vw,24px);font-weight:600;letter-spacing:-.01em;text-decoration:none;border-bottom:2px solid var(--ink);padding:.15rem .1rem .1rem;transition:background .15s ease,color .15s ease}
+#pLink::after{content:" →"}
+#pLink.sopra,#pLink:hover{background:var(--ink);color:var(--paper)}   /* il cursore della mano è sopra */
+#pChiudi{font-size:11px;color:var(--faint);margin-top:1.2rem}
+@media (max-width:700px){ #progetto{top:auto;bottom:1rem;transform:none;left:1rem;right:1rem;width:auto} }
+
+/* ---- LA GUIDA DEI GESTI: lo stesso riquadro del sito (.guida-gesti), un passo alla volta,
+   in basso al centro; la mano fantasma è disegnata sul canvas delle mani ---- */
+.guida-gesti{position:fixed;left:50%;bottom:4.6rem;transform:translateX(-50%);width:min(calc(100vw - 2rem),30rem);z-index:16;text-align:center;background:var(--paper);border:1px solid var(--line);padding:.9rem 1rem .5rem;pointer-events:none}
+.guida-gesti .gg-passo{font-size:11px;color:var(--faint)}
+.guida-gesti .gg-testo{font-size:clamp(17px,2vw,22px);font-weight:600;letter-spacing:-.02em;line-height:1.15;margin:.3rem 0 .25rem}
+.guida-gesti .gg-come{font-size:13px;line-height:1.4;color:var(--ink)}
+.guida-gesti button{pointer-events:auto;cursor:pointer;font:inherit;font-size:11px;color:var(--faint);background:none;border:0;padding:6px 4px;text-decoration:underline;text-underline-offset:3px}
+@media (max-width:700px){ body.aperto .guida-gesti{bottom:auto;top:4.4rem} }   /* a progetto aperto, sul telefono il testo sta in basso */
+
+/* ---- IL CURSORE DELLA MANO: quello del sito (.hand-cursor). In più un alone di carta
+   intorno al tratto, perché qui sotto c'è la camera e non il bianco ---- */
+.hand-cursor{position:fixed;left:0;top:0;width:28px;height:28px;z-index:250;pointer-events:none;filter:drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1.5px #fff)}
+.hand-cursor .ring{position:absolute;inset:0;width:28px;height:28px;border:2px solid var(--ink);border-radius:50%;background:rgba(255,255,255,.4);transition:background .15s ease}
+.hand-cursor .halo{position:absolute;inset:-6px;border:1px dashed var(--ink);border-radius:50%;animation:hand-spin 3s linear infinite}
+.hand-cursor.pinch .ring{background:var(--ink)}
+.hand-cursor.pinch .halo{animation:none;border-style:solid}
+/* "tieni fermo = clic": mentre il cursore resta fermo su un tasto, l'anello si riempie */
+.hand-cursor.sosta .ring{background:conic-gradient(var(--ink) calc(var(--sosta,0) * 360deg), rgba(255,255,255,.4) 0)}
+@keyframes hand-spin{ to{ transform:rotate(360deg) } }
+@media (prefers-reduced-motion:reduce){ .hand-cursor .halo{animation:none} }
+
+/* gli strumenti di prova (?registra, ?misura): non fanno parte del sito */
+#registraPannello{position:fixed;top:5rem;left:1rem;margin:0;padding:8px 10px;background:rgba(0,0,0,.55);color:#fff;font:12px/1.5 var(--font);z-index:5;pointer-events:none;white-space:pre}
+#misuraPannello{position:fixed;top:5rem;right:1rem;margin:0;padding:8px 10px;background:rgba(0,0,0,.55);color:#fff;font:11px/1.4 var(--font);z-index:5;pointer-events:none;white-space:pre}
+</style>
+</head>
+<body>
+
+<video id="cam" muted playsinline hidden></video>
+<div id="velo"></div>
+<canvas id="stage" hidden></canvas>
+<canvas id="punti" hidden></canvas>
+<section id="progetto" aria-live="polite">
+  <div id="pKind"></div>
+  <h2 id="pTitolo"></h2>
+  <p id="pTesto"></p>
+  <p><a id="pLink" href="#" hidden></a></p>
+  <p id="pChiudi" data-t="chiudi">pizzica fuori per tornare · esc</p>
+</section>
+<pre id="misuraPannello" hidden></pre>
+<pre id="registraPannello" hidden></pre>
+
+<!-- la guida dei gesti: lo stesso riquadro del sito (.guida-gesti). MODIFICA: i testi sono in TESTI.passi -->
+<div class="guida-gesti" id="tutorial" role="status" aria-live="polite" hidden>
+  <div class="gg-passo" id="tPasso"></div>
+  <div class="gg-testo" id="tTesto"></div>
+  <div class="gg-come" id="tCome"></div>
+  <button type="button" id="tSalta" data-t="salta">salta</button>
+</div>
+
+<!-- sopra la camera: il lavoro davanti (in basso a sinistra) e i comandi (in basso a destra, come nel sito) -->
+<div class="cartellino" id="hudBottom" hidden>
+  <div id="kind"><span id="kindTesto"></span><span id="count"></span></div>
+  <div id="title"></div>
+  <div id="hint" data-t="aiuto">ruota il polso per girare · pizzica per aprire</div>
+</div>
+<div class="comandi" id="hudTop" hidden>
+  <button type="button" id="toTutorial" data-t="come">come</button>
+  <button type="button" id="toList" data-t="elenco">elenco</button>
+  <span id="status" role="status"></span>
+</div>
+
+<!-- L'AVVIO: come l'entrata del sito. Invito con due tasti uguali; la camera si chiede dal tasto -->
+<section class="panel" id="start" data-fase="invito">
+  <div class="ent-in">
+    <p class="ent-testo" data-t="invito">i lavori girano intorno alla tua mano</p>
+    <p class="ent-sub" data-t="invitoSub">qui la camera si vede: sei tu, con i lavori intorno. resta sul tuo dispositivo, nessuna immagine viene salvata o inviata.</p>
+    <!-- la scena: i tre gesti di questa pagina, con le mani registrate in mani-guida/ -->
+    <div class="ent-scena"><canvas id="entTela" aria-hidden="true"></canvas></div>
+    <p class="ent-dida" id="entDida" aria-live="polite"></p>
+    <div class="ent-carica"><div class="ent-barra"><i id="entBarra"></i></div><span id="entCaricaTesto"></span></div>
+    <div class="ent-scelte">
+      <button type="button" class="ent-tasto pieno" id="go" data-t="accendi">accendi la camera</button>
+      <button type="button" class="ent-tasto" id="skip" data-t="vediElenco">vedi l'elenco</button>
+    </div>
+    <button type="button" class="ent-senza" id="skip2" data-t="vediElenco">vedi l'elenco</button>
+  </div>
+</section>
+
+<section class="panel" id="list" hidden>
+  <div class="lista-in">
+    <h1 data-t="lavori">lavori</h1>
+    <p class="azioni"><span id="listNote" hidden></span><button type="button" class="ent-tasto" id="toCam" data-t="camera">usa le mani</button></p>
+    <ol id="listItems"></ol>
+  </div>
+</section>
+
+<!-- la testata del sito: la stessa in tutte le schermate -->
+<header class="testata" id="testata">
+  <a class="wordmark" href="index.html">edoardo tavoni</a>
+  <nav class="sitenav">
+    <a href="index.html#archivio" data-t="navArchivio">archivio</a>
+    <a href="index.html#lavori" class="current" data-t="navLavori">lavori</a>
+    <a href="index.html#about" data-t="navAbout">about</a>
+    <a href="index.html#contatti" data-t="navContatti">contatti</a>
+  </nav>
+</header>
+
+<!-- il cursore della mano: lo stesso del sito -->
+<div class="hand-cursor" id="cursore" aria-hidden="true" hidden><div class="halo"></div><div class="ring"></div></div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+/* ---- progetti ----
+   src: l'immagine della carta (vuota = segnaposto). Il modello 3D a giroscopio
+   (es. Forma) arriverà come campo "modello" quando il .glb sarà pronto.
+   link / linkTesto: dove porta l'anteprima: il debrief del lavoro (debrief.html?p=…),
+   che a sua volta porta al progetto quando è online; vuoto = nessun collegamento. */
+/* ---- la lingua: quella scelta nel sito, altrimenti quella del browser (come index.html e debrief.html) ---- */
+const LANG = (() => {
+  try { const s = localStorage.getItem('et_lang_v1'); if (s === 'en' || s === 'it') return s; } catch (e){}
+  const nav = (navigator.languages && navigator.languages[0]) || navigator.language || 'it';
+  return /^it\b/i.test(nav) ? 'it' : 'en';
+})();
+const TESTI = {
+  it: { titolo: 'lavori — Edoardo Tavoni', navArchivio: 'archivio', navLavori: 'lavori', navAbout: 'about', navContatti: 'contatti',
+        /* MODIFICA: l'avvio (stesso disegno dell'entrata del sito) */
+        lavori: 'lavori', invito: 'i lavori girano intorno alla tua mano',
+        invitoSub: 'qui la camera si vede: sei tu, con i lavori intorno. resta sul tuo dispositivo, nessuna immagine viene salvata o inviata.',
+        accendi: 'accendi la camera', vediElenco: "vedi l'elenco", camera: 'usa le mani', come: 'come', elenco: 'elenco', salta: 'salta',
+        consenti: 'consenti la camera…', caricoPct: 'carico le mani… {p}%',
+        demo: ['alza una mano aperta', 'ruota il polso', 'pizzica'],
+        /* MODIFICA: il vocabolario è quello del sito (muovi · pizzica · tieni fermo), più "ruota il polso" */
+        aiuto: 'ruota il polso per girare · pizzica per aprire', chiudi: 'pizzica o tieni fermo sul collegamento · pizzica fuori per tornare · esc',
+        progetto: 'progetto', esperimento: 'esperimento', debrief: 'leggi il debrief', apri: 'apri',
+        noCamera: "la camera non c'è in questo browser: ecco l'elenco.", negata: "camera non consentita: ecco l'elenco.",
+        noMani: 'mani non disponibili: usa ← →', scia: 'scia: ',
+        prova: 'prova: Q/E tenuti = ruoti il polso · P = pizzico · mouse = seconda mano · S = scia',
+        /* MODIFICA: la guida dei gesti: il nome del gesto e come si fa */
+        guida: 'lavori',
+        passi: [['alza una mano aperta', "l'anello dei lavori le si mette intorno e la segue"],
+                ['ruota il polso', "come una manopola: l'anello scatta al lavoro dopo. torni dritto e si ferma"],
+                ['pizzica per aprire', 'unisci pollice e indice, poi riapri: si apre il lavoro che hai davanti'],
+                ['muovi e pizzica fuori', 'ora la mano aperta è il cursore: pizzica fuori dal lavoro per tornare']] },
+  en: { titolo: 'work — Edoardo Tavoni', navArchivio: 'archive', navLavori: 'work', navAbout: 'about', navContatti: 'contact',
+        lavori: 'work', invito: 'the work turns around your hand',
+        invitoSub: 'here you do see the camera: it is you, with the work around you. it stays on your device, no image is saved or sent.',
+        accendi: 'turn on the camera', vediElenco: 'see the list', camera: 'use your hands', come: 'how', elenco: 'list', salta: 'skip',
+        consenti: 'allow the camera…', caricoPct: 'loading hands… {p}%',
+        demo: ['raise an open hand', 'turn your wrist', 'pinch'],
+        aiuto: 'turn your wrist to turn · pinch to open', chiudi: 'pinch or hold still on the link · pinch outside to go back · esc',
+        progetto: 'project', esperimento: 'experiment', debrief: 'read the debrief', apri: 'open',
+        noCamera: 'camera not available in this browser: here is the list.', negata: 'camera not allowed: here is the list.',
+        noMani: 'hands unavailable: use ← →', scia: 'trail: ',
+        prova: 'test: hold Q/E = turn your wrist · P = pinch · mouse = second hand · S = trail',
+        guida: 'work',
+        passi: [['raise an open hand', 'the ring of work settles around it and follows it'],
+                ['turn your wrist', 'like a dial: the ring steps to the next piece. come back straight and it stops'],
+                ['pinch to open', 'touch thumb and index, then open: the piece in front of you opens'],
+                ['move and pinch outside', 'now your open hand is the cursor: pinch outside the piece to go back']] },
+};
+const T = TESTI[LANG];
+document.documentElement.lang = LANG;
+document.title = T.titolo;
+document.querySelectorAll('[data-t]').forEach(el => { el.textContent = T[el.dataset.t]; });
+
+const PROGETTI = [
+  /* testo = la riga del debrief (debrief.html, bozze da rileggere), nelle due lingue; il collegamento porta al debrief */
+  { nome: 'dentro la foto', tipo: T.progetto,    anno: '2026', src: '',
+    testo: { it: 'entrare in una fotografia: una sola immagine diventa uno spazio da attraversare.', en: 'step inside a photograph: a single picture becomes a space you can walk into.' }[LANG],
+    link: 'debrief.html?p=dentro-la-foto', linkTesto: T.debrief },
+  { nome: 'forma',          tipo: T.progetto,    anno: '2026', src: '',
+    testo: { it: 'un manico per coltello che cresce dalla scansione della mano che lo impugna.', en: 'a knife handle grown from a scan of the hand that holds it.' }[LANG],
+    link: 'debrief.html?p=forma', linkTesto: T.debrief, modello: 'modelli/forma_titanio.glb' },
+  { nome: 'vortex',         tipo: T.esperimento, anno: '2026', src: '',
+    testo: { it: 'le mie note disegnate come un vortice di Burgers: come le idee girano dalla raccolta al progetto.', en: 'my notes drawn as a Burgers vortex: how ideas spiral from capture to project.' }[LANG],
+    link: 'debrief.html?p=vortex', linkTesto: T.debrief },
+];
+/* la carta che diventa il progetto (valori ricorrenti nella ricerca, ricerca/trend-grafica-lavori.md) */
+const APRI_MS      = 1200;   /* apertura, power4.inOut */
+const CHIUDI_MS    = 1000;   /* chiusura, più breve dell'apertura */
+const TESTO_DA     = .66;    /* il testo entra a 2/3 del movimento */
+const RITAGLIO     = 1.2;    /* nell'anello l'immagine è ingrandita del 20% dentro la carta; aperta torna a 1 */
+const GRANA        = .07;    /* grana della carta (materia dell'oggetto, si muove con lei); 0 = niente */
+const GIRI         = 2;      /* quante volte i progetti si ripetono sull'anello */
+const ROTAZIONE    = 14;     /* gradi al secondo, solo quando nessuno tiene l'anello (era 50 e le carte non si leggevano) */
+/* LA GHIERA: con una mano sola, ruotare il polso fa avanzare l'anello a scatti, una carta alla volta,
+   come una manopola. Oltre GHIERA_SOGLIA gradi dalla posa di partenza scatta una carta ogni
+   GHIERA_MS; oltre GHIERA_VELOCE gradi, una ogni GHIERA_VELOCE_MS. Torni dritto e resta lì. */
+const GHIERA_SOGLIA = 18, GHIERA_VELOCE = 38, GHIERA_MS = 520, GHIERA_VELOCE_MS = 280;
+const INCLINAZIONE = .3;     /* radianti: l'anello visto un po' dall'alto */
+const SEGUI_INCLINAZIONE = 0;   /* quanto l'anello si inclina con la mano (0 = resta orizzontale; era .6 e lo rendeva storto) */
+const RAGGIO       = 2.2;    /* raggio dell'anello, in lunghezze del palmo */
+const LATO         = .9;     /* larghezza di una carta, in lunghezze del palmo */
+const PROPORZIONE  = 1.25;   /* altezza / larghezza (4:5, come un'immagine) */
+const VERSO_CAMERA = .7;     /* 0 = rivolte verso l'esterno, 1 = tutte verso la camera */
+const DIST         = 4;      /* distanza della camera: più piccola = prospettiva più forte */
+const TOLLERANZA   = 400;    /* ms in cui l'anello resta se la mano sparisce */
+const PIZZICO      = .32;    /* pollice-indice / palmo sotto cui è un pizzico (si rilascia a 1.5×) */
+const PROSPETTIVA  = 2.2;    /* massimo rapporto carta davanti / carta dietro (la prova ha misurato 3.8 senza limite) */
+const PREVISIONE   = .06;    /* s: l'anello anticipa la mano di quanto è in ritardo il tracking (~60 ms misurati) */
+const INPUT_MANI   = 480;    /* px di larghezza dell'immagine data al modello (era 640: meno lavoro, stessa precisione utile) */
+const IN_VOLO      = 2;      /* fotogrammi in analisi allo stesso tempo (con 1 si arrivava a 14 analisi/s) */
+const SOGLIE       = { rilevamento: .45, presenza: .45, tracciamento: .4 };   /* più permissive del sito (.6/.5/.5): camera e luce non ideali */
+const TEX_W        = 1024;   /* px di larghezza della texture di una carta (era 400: a schermo la carta arriva a ~780 px) */
+const CARTA_MAX    = .3;     /* larghezza massima di una carta, in frazione dell'altezza dello schermo */
+/* le mani come la mano fantasma del sito: tratto d'inchiostro su un alone di carta, così si leggono
+   sopra qualunque immagine della camera. La mano vera a tratto pieno, il fantasma tratteggiato. */
+const INCHIOSTRO = '#0a0a0a', CARTA = '#ffffff';
+const VELO = .9;             /* quanto sbianca la camera dietro al progetto aperto (0..1) */
+const CARTE = PROGETTI.length * GIRI;
+/* prova: ?misura manda i numeri al server locale ogni secondo; ?mira mette sulle carte un motivo fine per giudicare la nitidezza */
+const PARAMETRI = new URLSearchParams(location.search);
+const MISURA = PARAMETRI.has('misura'), MIRA = PARAMETRI.has('mira');
+/* ?registra: modalità per registrare le mani guida del tutorial (vedi "MANI GUIDA" in fondo) */
+const REGISTRA = PARAMETRI.has('registra');
+/* ?prova: senza camera, per guardare la grafica dal computer. La mano che tiene è finta, al
+   centro; il mouse è la mano che sceglie (clic = pizzico); F tenuto premuto = pugno */
+const PROVA = PARAMETRI.has('prova');
+const TESTO_PROVA = T.prova;
+
+const TASKS_VISION_VER = '1.0.1';
+const TASKS_VISION = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@' + TASKS_VISION_VER;
+const HAND_MODEL   = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+const SEG_MODEL    = 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite';
+
+const $ = id => document.getElementById(id);
+const video = $('cam'), stage = $('stage'), punti = $('punti'), pctx = punti.getContext('2d');
+
+/* ---- elenco semplice (ripiego e scorciatoia) ----
+   chi non usa la camera arriva ai lavori da qui: il nome porta al debrief */
+$('listItems').innerHTML = PROGETTI.map((p, i) =>
+  `<li><span class="i">${String(i + 1).padStart(2, '0')}</span><span class="n">${p.link ? `<a href="${p.link}">${p.nome}</a>` : p.nome}</span><span class="k">${p.tipo} · ${p.anno}</span></li>`
+).join('');
+const vistaCamera = [video, stage, punti, $('hudTop'), $('hudBottom')];
+let tentativo = 0;              /* cambia a ogni cambio di schermata: un avvio rimasto a metà si accorge di essere stato lasciato */
+/* la camera è accesa solo mentre la si usa: passando all'elenco si spegne (anche la luce) */
+let flusso = null;
+async function accendiCamera(){
+  if (PROVA){
+    /* al posto della camera, una stanza grigia che si ridisegna (serve a tenere vivo il video) */
+    const tela = document.createElement('canvas'); tela.width = 1280; tela.height = 720;
+    const g = tela.getContext('2d');
+    const dipingi = () => { const l = g.createLinearGradient(0, 0, 0, 720); l.addColorStop(0, '#6d6d6d'); l.addColorStop(1, '#2b2b2b'); g.fillStyle = l; g.fillRect(0, 0, 1280, 720); g.fillStyle = 'rgba(255,255,255,' + (.02 + Math.random() * .01) + ')'; g.fillRect(0, 0, 1280, 720); };
+    dipingi(); setInterval(dipingi, 100);
+    flusso = tela.captureStream(10); video.srcObject = flusso; await video.play();
+    return;
+  }
+  flusso = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+  video.srcObject = flusso;
+  await video.play();
+}
+function spegniCamera(){
+  if (!flusso) return;
+  flusso.getTracks().forEach(t => t.stop());
+  flusso = null; video.srcObject = null;
+}
+function mostraElenco(nota){
+  tentativo++;
+  spegniCamera();
+  $('start').hidden = true; $('list').hidden = false;
+  vistaCamera.forEach(el => el.hidden = true);
+  document.body.classList.remove('camera');
+  nascondiCursore(); $('tutorial').hidden = true;
+  $('listNote').hidden = !nota; $('listNote').textContent = nota || '';
+  $('toCam').hidden = !!nota;
+}
+function mostraCamera(){
+  $('start').hidden = $('list').hidden = true;
+  vistaCamera.forEach(el => el.hidden = false);
+  document.body.classList.add('camera');
+  $('tutorial').hidden = !tut.attivo;
+}
+/* l'avvio, a un passo dato: 'invito' (i due tasti) o 'carica' (la barra) */
+function mostraAvvio(fase){
+  $('start').dataset.fase = fase;
+  $('list').hidden = true; $('start').hidden = false;
+  vistaCamera.forEach(el => el.hidden = true);
+  document.body.classList.remove('camera');
+  accendiDemo();
+}
+/* l'avanzamento vero del caricamento: p da 0 a 1 */
+function progresso(p, testo){
+  const pct = Math.round(p * 100);
+  $('entBarra').style.width = pct + '%';
+  $('entCaricaTesto').textContent = testo || T.caricoPct.replace('{p}', pct);
+}
+
+/* ---- titolo che si decodifica, come le scritte del sito (index.html, decodifica) ----
+   Stesso alfabeto del sito (DEC_GLYPHS) e stesso modo: ogni carattere si mescola e si
+   blocca a un istante suo, e tiene la sua larghezza, così la riga non balla.
+   A differenza del sito, niente colori mentre si mescola: resta nel colore del testo.
+   Con prefers-reduced-motion il testo compare fermo. */
+const DEC_GLYPHS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*()_+-=[]{}|/\\<>~";
+const DEC_REDUCE = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function decodifica(el, testo, durata = 600){
+  el.textContent = '';
+  const sr = document.createElement('span');             /* per i lettori di schermo: il testo intero */
+  sr.textContent = testo; sr.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)';
+  el.appendChild(sr);
+  const pezzi = [...testo].map(ch => {
+    const s = document.createElement('span');
+    s.setAttribute('aria-hidden', 'true'); s.textContent = ch;
+    el.appendChild(s);
+    return { s, ch };
+  });
+  if (DEC_REDUCE) return;
+  const t0 = performance.now();
+  pezzi.forEach(p => {
+    if (p.ch === ' ') return;
+    p.s.style.display = 'inline-block';
+    p.s.style.width = p.s.getBoundingClientRect().width + 'px';   /* la larghezza del carattere vero */
+    p.blocca = t0 + 40 + Math.random() * durata;
+  });
+  requestAnimationFrame(function passo(ora){
+    let resto = 0;
+    for (const p of pezzi){
+      if (!p.blocca) continue;
+      if (ora >= p.blocca){ p.s.textContent = p.ch; p.s.style.width = ''; p.s.style.display = ''; p.blocca = 0; }
+      else { resto++; p.s.textContent = DEC_GLYPHS[Math.random() * DEC_GLYPHS.length | 0]; }
+    }
+    if (resto) requestAnimationFrame(passo);
+  });
+}
+
+/* ---- filtro One Euro: toglie il tremolio senza aggiungere ritardo ---- */
+class UnEuro {
+  constructor(minTaglio = 1.4, beta = 4, taglioD = 1){ this.minTaglio = minTaglio; this.beta = beta; this.taglioD = taglioD; this.t = null; }
+  filtra(x, t){
+    if (!Number.isFinite(x)) return Number.isFinite(this.x) ? this.x : 0;   /* un dato rotto non sporca il filtro */
+    if (this.t === null || !Number.isFinite(this.x)){ this.t = t; this.x = x; this.dx = 0; return x; }
+    const dt = Math.max(1e-3, (t - this.t) / 1000); this.t = t;
+    const alfa = taglio => 1 / (1 + 1 / (2 * Math.PI * taglio * dt));
+    this.dx += alfa(this.taglioD) * ((x - this.x) / dt - this.dx);
+    this.x += alfa(this.minTaglio + this.beta * Math.abs(this.dx)) * (x - this.x);
+    return this.x;
+  }
+  azzera(){ this.t = null; }
+}
+
+/* ---- scena ---- */
+const renderer = new THREE.WebGLRenderer({ canvas: stage, alpha: true, antialias: true });
+renderer.setClearColor(0x000000, 0);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, 1, .05, 100);
+camera.position.z = DIST;
+
+/* la persona: scrive solo la profondità dove c'è (maschera nel canale verde) */
+const maschera = document.createElement('canvas'), mctx = maschera.getContext('2d');
+maschera.width = maschera.height = 2;
+const maskTex = new THREE.CanvasTexture(maschera);
+const piano = new THREE.Mesh(
+  new THREE.PlaneGeometry(1, 1),
+  new THREE.MeshBasicMaterial({ alphaMap: maskTex, alphaTest: .5, colorWrite: false })
+);
+piano.renderOrder = -1;
+piano.visible = false;
+scene.add(piano);
+
+/* ---- le scie: un feedback, come il Feedback TOP di TouchDesigner ----
+   La scena si disegna in rtOra; sullo schermo va rtOra sopra l'eco del passato, che sbiadisce
+   (decad), può allargarsi un poco verso l'esterno (scala) e si aggiorna ogni "ogni" fotogrammi.
+   L'eco sta in mezza precisione (half float): a 8 bit le scie non sparirebbero mai del tutto.
+   Varianti da provare: ?scia=corta|lunga|passi|no, oppure il tasto S. */
+const SCIE = {
+  corta: { ogni: 1, decad: .8,  scala: 1 },       /* un'eco breve dietro le carte */
+  lunga: { ogni: 1, decad: .94, scala: 1.004 },   /* la scia si allunga e sbava verso l'esterno */
+  passi: { ogni: 5, decad: .72, scala: 1 },       /* copie staccate, come fotogrammi congelati */
+  no:    null
+};
+const NOMI_SCIA = Object.keys(SCIE);
+let scia = PARAMETRI.get('scia') in SCIE ? PARAMETRI.get('scia') : 'corta';
+const rtOra = new THREE.WebGLRenderTarget(1, 1, { samples: 4 });
+let rtEco = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
+let rtUscita = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
+const VS_PIENO = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
+const matScia = new THREE.ShaderMaterial({
+  uniforms: { ora: { value: null }, eco: { value: null }, decad: { value: 0 }, scala: { value: 1 } },
+  vertexShader: VS_PIENO,
+  fragmentShader: `uniform sampler2D ora, eco; uniform float decad, scala; varying vec2 vUv;
+    void main(){
+      vec4 c = texture2D(ora, vUv);
+      vec4 p = texture2D(eco, (vUv - .5) / scala + .5) * decad;
+      gl_FragColor = c + p * (1. - c.a);   /* alfa premoltiplicato: l'adesso sopra l'eco */
+    }`,
+  depthTest: false, depthWrite: false, blending: THREE.NoBlending
+});
+/* sullo schermo: da lineare a sRGB, con l'alfa premoltiplicato come la tela si aspetta */
+const matCopia = new THREE.ShaderMaterial({
+  uniforms: { mappa: { value: null } },
+  vertexShader: VS_PIENO,
+  fragmentShader: `uniform sampler2D mappa; varying vec2 vUv;
+    void main(){
+      vec4 c = texture2D(mappa, vUv);
+      gl_FragColor = vec4(c.a > 0. ? c.rgb / c.a : vec3(0.), c.a);
+      #include <colorspace_fragment>
+      gl_FragColor.rgb *= gl_FragColor.a;
+    }`,
+  depthTest: false, depthWrite: false, blending: THREE.NoBlending
+});
+const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), matScia);
+quad.frustumCulled = false;
+const quadScena = new THREE.Scene(); quadScena.add(quad);
+const quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+let fotogrammaScia = 0;
+function disegnaConScia(){
+  const s = SCIE[scia];
+  if (!s){ renderer.setRenderTarget(null); renderer.render(scene, camera); return; }
+  renderer.setRenderTarget(rtOra); renderer.render(scene, camera);
+  matScia.uniforms.ora.value = rtOra.texture; matScia.uniforms.eco.value = rtEco.texture;
+  matScia.uniforms.decad.value = s.decad * (1 - morph.e);   /* a progetto aperto la scia si spegne: l'anteprima resta nitida */
+  matScia.uniforms.scala.value = s.scala;
+  quad.material = matScia; renderer.setRenderTarget(rtUscita); renderer.render(quadScena, quadCamera);
+  quad.material = matCopia; matCopia.uniforms.mappa.value = rtUscita.texture;
+  renderer.setRenderTarget(null); renderer.render(quadScena, quadCamera);
+  if (++fotogrammaScia % s.ogni === 0){ const t = rtEco; rtEco = rtUscita; rtUscita = t; }
+}
+let avvisoT = 0;
+function avvisa(testo){
+  const el = $('status'); el.textContent = testo;
+  clearTimeout(avvisoT); avvisoT = setTimeout(() => { el.textContent = PROVA ? TESTO_PROVA : ''; }, 2000);
+}
+addEventListener('keydown', e => {
+  if (REGISTRA || (e.key !== 's' && e.key !== 'S')) return;
+  scia = NOMI_SCIA[(NOMI_SCIA.indexOf(scia) + 1) % NOMI_SCIA.length];
+  avvisa(T.scia + scia);
+});
+
+/* ---- adattamento: il piano copre lo schermo come il video (object-fit: cover) ---- */
+let W = 0, H = 0, pianoW = 1, pianoH = 1, fx = 1, fy = 1;
+function adatta(){
+  W = innerWidth; H = innerHeight;
+  const dpr = Math.min(2, devicePixelRatio || 1);
+  renderer.setPixelRatio(dpr); renderer.setSize(W, H, false);
+  [rtOra, rtEco, rtUscita].forEach(r => r.setSize(Math.round(W * dpr), Math.round(H * dpr)));
+  punti.width = W * dpr; punti.height = H * dpr; pctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  camera.aspect = W / H; camera.updateProjectionMatrix();
+  pianoH = 2 * DIST * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  pianoW = pianoH * camera.aspect;
+  piano.scale.set(pianoW, pianoH, 1);
+  const va = (video.videoWidth / video.videoHeight) || 16 / 9, sa = W / H;
+  fx = va > sa ? sa / va : 1; fy = va > sa ? 1 : va / sa;
+  maskTex.repeat.set(-fx, fy); maskTex.offset.set(.5 + fx / 2, .5 - fy / 2);
+}
+addEventListener('resize', adatta);
+/* dalla camera (0..1) allo schermo (0..1, specchiato e ritagliato come il video) */
+const aSchermo = p => ({ x: (.5 + fx / 2 - p.x) / fx, y: (p.y - (.5 - fy / 2)) / fy });
+
+/* ---- l'anello (invisibile): radice sulla mano → inclinazione → giro su Y ---- */
+const radice = new THREE.Group(), inclinato = new THREE.Group(), giro = new THREE.Group();
+radice.add(inclinato); inclinato.add(giro);
+inclinato.rotation.x = INCLINAZIONE;
+radice.visible = false;
+scene.add(radice);
+
+/* una carta: solo l'immagine. Finché manca, un segnaposto fotografico diverso per progetto */
+function texCarta(p, i){
+  const c = document.createElement('canvas'); c.width = TEX_W; c.height = Math.round(TEX_W * PROPORZIONE);
+  const g = c.getContext('2d');
+  g.scale(TEX_W / 400, TEX_W / 400);                    /* si disegna su 400 × 500, si stampa a TEX_W */
+  const toni = [['#d9d6d0', '#3b3a37'], ['#c9cfd2', '#24282b'], ['#e2ddd5', '#4a4136']][i % 3];
+  const luce = g.createRadialGradient(130 + i * 70, 170, 10, 200, 250, 360);
+  luce.addColorStop(0, toni[0]); luce.addColorStop(1, toni[1]);
+  g.fillStyle = luce; g.fillRect(0, 0, 400, 500);
+  g.fillStyle = 'rgba(255,255,255,.18)'; g.beginPath(); g.ellipse(200, 300 - i * 30, 90 + i * 25, 120, i * .5, 0, Math.PI * 2); g.fill();
+  if (MIRA){
+    g.fillStyle = '#111';
+    /* righe di 1, 2 e 4 px e testo piccolo: dove si impastano, la carta è troppo poco definita */
+    [1, 2, 4].forEach((s, k) => { for (let x = 26; x < 374; x += s * 2) g.fillRect(x, 80 + k * 60, s, 44); });
+    [10, 14, 20, 28].forEach((s, k) => { g.font = s + 'px Helvetica, Arial, sans-serif'; g.fillText('nitidezza ' + s + 'px', 26, 290 + k * 38); });
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  if (p.src){ new THREE.TextureLoader().load(p.src, img => { img.colorSpace = THREE.SRGBColorSpace; img.anisotropy = t.anisotropy; carte.filter(c => c.progetto === i).forEach(c => c.carta.material.uniforms.mappa.value = img); }); }
+  return t;
+}
+/* il materiale della carta: l'immagine dentro una riserva di ritaglio (RITAGLIO) e una grana
+   che appartiene alla carta, non allo schermo */
+function materialeCarta(tex){
+  return new THREE.ShaderMaterial({
+    uniforms: { mappa: { value: tex }, opacita: { value: 1 }, scala: { value: RITAGLIO }, grana: { value: GRANA }, tempo: { value: 0 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `
+      uniform sampler2D mappa; uniform float opacita, scala, grana, tempo; varying vec2 vUv;
+      void main(){
+        vec4 c = texture2D(mappa, (vUv - .5) / scala + .5);
+        float n = fract(sin(dot(floor(vUv * vec2(420., 525.)) + floor(tempo * 12.), vec2(12.9898, 78.233))) * 43758.5453);
+        gl_FragColor = vec4(c.rgb + (n - .5) * grana, c.a * opacita);
+        #include <colorspace_fragment>
+      }`,
+    side: THREE.DoubleSide, transparent: true
+  });
+}
+const texture = PROGETTI.map(texCarta);
+const geoCarta = new THREE.PlaneGeometry(1, PROPORZIONE);
+const carte = [];
+for (let i = 0; i < CARTE; i++){
+  const a = i / CARTE * Math.PI * 2;
+  const perno = new THREE.Group();                      /* il posto sull'anello: la posizione si aggiorna a ogni fotogramma */
+  const carta = new THREE.Mesh(geoCarta, materialeCarta(texture[i % PROGETTI.length]));
+  perno.add(carta); giro.add(perno);
+  carte.push({ a, perno, carta, progetto: i % PROGETTI.length, s: 1, schermo: { x: 0, y: 0, r: 0, z: 0 } });
+}
+
+/* ---- il modello 3D al posto della carta (progetti con "modello", es. Forma) ----
+   Il .glb (compresso con Draco) si carica una volta e si clona per ogni carta del progetto,
+   con il materiale che ha già. Nell'anello gira lento sul suo asse verticale, con il lato
+   lungo (il manico) in orizzontale; aperto in anteprima si gira con la mano o il mouse che
+   ci passa sopra. Per le carte-modello cc.carta è un gruppo con degli "uniforms" finti
+   (opacità, ritaglio…), così il resto del codice le tratta come le altre carte. */
+const MODELLO_LUNGO = 1.4;     /* lunghezza del modello, in larghezze di carta */
+const MODELLO_GIRO  = 20;      /* gradi al secondo sull'asse verticale */
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), .04).texture;
+const caricatore = new GLTFLoader();
+const draco = new DRACOLoader();
+draco.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/draco/gltf/');
+caricatore.setDRACOLoader(draco);
+PROGETTI.forEach((p, k) => {
+  if (!p.modello) return;
+  caricatore.load(p.modello, gltf => {
+    const base = gltf.scene;
+    const box = new THREE.Box3().setFromObject(base), dim = box.getSize(new THREE.Vector3()), centro = box.getCenter(new THREE.Vector3());
+    const lungo = Math.max(dim.x, dim.y, dim.z) || 1;
+    base.position.sub(centro);                          /* centrato */
+    if (dim.y === lungo) base.rotation.z = Math.PI / 2; /* il lato lungo in orizzontale (in Forma è già X) */
+    else if (dim.z === lungo) base.rotation.y = Math.PI / 2;
+    carte.filter(c => c.progetto === k).forEach(cc => {
+      const involucro = new THREE.Group(), inclina = new THREE.Group(), gira = new THREE.Group(), norm = new THREE.Group();
+      const copia = base.clone(true), materiali = [];
+      copia.traverse(o => { if (o.isMesh){ o.material = o.material.clone(); materiali.push(o.material); } });
+      norm.scale.setScalar(MODELLO_LUNGO / lungo); norm.add(copia);
+      gira.add(norm); inclina.add(gira); involucro.add(inclina);
+      involucro.material = { uniforms: { mappa: { value: null }, opacita: { value: 1 }, scala: { value: 1 }, grana: { value: 0 }, tempo: { value: 0 } } };
+      involucro.position.copy(cc.carta.position); involucro.quaternion.copy(cc.carta.quaternion); involucro.scale.copy(cc.carta.scale);
+      const genitore = cc.carta.parent; genitore.remove(cc.carta); genitore.add(involucro);
+      cc.carta = involucro; cc.modello = { gira, inclina, materiali, yaw: 0, pitch: 0 };
+    });
+  }, undefined, () => { /* senza modello resta la carta con l'immagine */ });
+});
+/* il modello gira da solo; aperto, segue la mano o il mouse (girante: posizione del cursore, -1..1 dal centro) */
+function aggiornaModelli(dt, girante){
+  const k = 1 - Math.pow(.002, dt);
+  carte.forEach((cc, i) => {
+    if (!cc.modello) return;
+    const m = cc.modello, op = cc.carta.material.uniforms.opacita.value;
+    m.materiali.forEach(mt => { mt.transparent = op < .999; mt.opacity = op; mt.depthWrite = op > .5; });
+    if (i === morph.i && morph.e > .99 && girante){
+      let mira = girante.dx * Math.PI;                  /* destra/sinistra = un giro, su/giù = inclinazione */
+      mira += Math.round((m.yaw - mira) / (Math.PI * 2)) * Math.PI * 2;
+      m.yaw += (mira - m.yaw) * k;
+      m.pitch += (girante.dy * .6 - m.pitch) * k;
+    } else {
+      m.yaw += THREE.MathUtils.degToRad(MODELLO_GIRO) * dt;
+      m.pitch += (0 - m.pitch) * (1 - Math.pow(.05, dt));
+    }
+    m.gira.rotation.y = m.yaw; m.inclina.rotation.x = m.pitch;
+  });
+}
+const mouse = { x: .5, y: .5, t: -1e9 };
+/* ?prova: le due mani finte (vedi PROVA) */
+let pugnoFinto = false, polsoFinto = 0;   /* polsoFinto: -1, 0, +1 (Q / niente / E) */
+function manoFinta(ora){
+  const ang = polsoFinto * THREE.MathUtils.degToRad(30);   /* Q/E tenuti = polso ruotato di 30° */
+  Object.assign(tiene, { x: .5, y: .6, px: .5, py: .6, palmo: H * .14, sen: Math.sin(ang), cos: Math.cos(ang), pugno: pugnoFinto, vistaA: ora });
+  if (ora - mouse.t < 4000) Object.assign(sceglie, { x: mouse.x, y: mouse.y, px: mouse.x, py: mouse.y, ax: mouse.x, ay: mouse.y, palmo: H * .12, vistaA: ora });
+}
+if (PROVA){
+  addEventListener('pointerdown', e => { if (e.target.closest && e.target.closest('a,button')) return; mouse.t = performance.now(); sceglie.clic = true; });
+  addEventListener('keydown', e => {
+    const k = e.key.toLowerCase();
+    if (k === 'f') pugnoFinto = true;
+    if (k === 'q') polsoFinto = -1;
+    if (k === 'e') polsoFinto = 1;
+    if (k === 'p' && !e.repeat){ if (morph.i >= 0){ mouse.t = performance.now(); sceglie.clic = true; } else tiene.clic = true; }
+  });
+  addEventListener('keyup', e => {
+    const k = e.key.toLowerCase();
+    if (k === 'f') pugnoFinto = false;
+    if (k === 'q' || k === 'e') polsoFinto = 0;
+  });
+}
+addEventListener('pointermove', e => { mouse.x = e.clientX / innerWidth; mouse.y = e.clientY / innerHeight; mouse.t = performance.now(); });
+
+/* ---- stato ---- */
+let indice = 0, scelta = -1, sopra = -1;
+let segmenter = null;
+const filtri = { x: new UnEuro(), y: new UnEuro(), palmo: new UnEuro(1, 2), sen: new UnEuro(1, 2), cos: new UnEuro(1, 2), cx: new UnEuro(1.6, 6), cy: new UnEuro(1.6, 6) };
+const tiene = { x: .5, y: .5, palmo: 0, sen: 0, cos: 1, px: .5, py: .5, pugno: false, pizzico: false, clic: false, lato: null, vistaA: -1e9 };   /* già filtrata; px/py = palmo grezzo */
+const ghiera = { zero: null, ultimo: 0, passi: 0 };   /* la posa del polso da cui si misura, l'ultimo scatto, quanti scatti in tutto */
+const sceglie = { x: .5, y: .5, px: .5, py: .5, ax: .5, ay: .5, palmo: 0, pizzico: false, clic: false, lato: null, vistaA: -1e9 };   /* il cursore; ax/ay = centro del palmo */
+let maniViste = [];
+
+function etichetta(){
+  const p = PROGETTI[indice];
+  $('kindTesto').textContent = p.tipo + ' · ' + p.anno;
+  $('count').textContent = String(indice + 1).padStart(2, '0') + ' / ' + String(PROGETTI.length).padStart(2, '0');
+  decodifica($('title'), p.nome);
+}
+function scegli(i){
+  scelta = i;
+  if (i >= 0 && carte[i].progetto !== indice){ indice = carte[i].progetto; etichetta(); }
+}
+/* la carta più vicina a chi guarda, in questo momento */
+function cartaDavanti(){
+  let meglio = 0;
+  carte.forEach((cc, i) => { if (cc.schermo.z > carte[meglio].schermo.z) meglio = i; });
+  return meglio;
+}
+addEventListener('keydown', e => {
+  if (stage.hidden) return;
+  if (morph.i >= 0){ if (e.key === 'Escape') chiudi(); if (e.key === 'Enter' && morph.verso > 0 && morph.e > .99) vaiAlProgetto(); return; }
+  if (e.key === 'ArrowRight') scegli(((scelta < 0 ? -1 : scelta) + 1) % CARTE);
+  if (e.key === 'ArrowLeft') scegli(((scelta < 0 ? 0 : scelta) - 1 + CARTE) % CARTE);
+  if (e.key === 'Enter' && scelta >= 0) apri(scelta);
+  if (e.key === 'Escape') scegli(-1);
+});
+
+/* ---- la carta diventa il progetto ----
+   apri: la carta lascia l'anello (resta dov'è nel mondo) e va verso la posa
+   "progetto" (davanti alla persona, a sinistra, alta il 72% dello schermo);
+   le altre carte svaniscono, la camera si spegne dietro, il testo entra a 2/3.
+   chiudi: torna al suo posto sull'anello, che nel frattempo ha continuato a girare. */
+const morph = { i: -1, verso: 0, t0: 0, da: null, e: 0, testoFatto: false };
+const posa = () => ({ p: new THREE.Vector3(), q: new THREE.Quaternion(), s: 1 });
+function posaDi(obj){ const o = posa(); obj.getWorldPosition(o.p); obj.getWorldQuaternion(o.q); o.s = obj.scale.x; return o; }
+function posaProgetto(){
+  const z = .6, alto = 2 * (DIST - z) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), largo = alto * camera.aspect;
+  const xs = W < 700 ? .5 : .36, ys = W < 700 ? .38 : .5;
+  const o = posa(); o.p.set((xs - .5) * largo, (.5 - ys) * alto, z); o.s = alto * (W < 700 ? .5 : .72) / PROPORZIONE;
+  return o;
+}
+function apri(i){
+  if (morph.i >= 0) return;
+  const cc = carte[i];
+  morph.da = posaDi(cc.carta);
+  scene.attach(cc.carta);                               /* esce dall'anello senza muoversi */
+  Object.assign(morph, { i, verso: 1, t0: performance.now(), testoFatto: false });
+  scelta = i;
+  if (cc.progetto !== indice){ indice = cc.progetto; etichetta(); }
+  const p = PROGETTI[cc.progetto];
+  $('pKind').textContent = String(cc.progetto + 1).padStart(2, '0') + ' · ' + p.tipo + ' · ' + p.anno;
+  $('pTesto').textContent = p.testo || '';
+  $('pTitolo').textContent = '';
+  const link = $('pLink');
+  link.hidden = !p.link; link.href = p.link || '#'; link.textContent = p.linkTesto || T.apri;
+}
+/* dall'anteprima al progetto (o al debrief) */
+function vaiAlProgetto(){
+  const p = PROGETTI[carte[morph.i].progetto];
+  if (p.link) location.href = p.link;
+}
+function chiudi(){
+  if (morph.i < 0 || morph.verso < 0) return;
+  morph.da = posaDi(carte[morph.i].carta);
+  Object.assign(morph, { verso: -1, t0: performance.now() });
+}
+const potenza4 = t => t < .5 ? 8 * t ** 4 : 1 - (-2 * t + 2) ** 4 / 2;
+
+/* ---- modello delle mani: nel worker del sito, o sulla pagina ---- */
+let mani = null, inVolo = 0, inFila = Promise.resolve();
+const inviati = [];                                     /* quando è partito ogni fotogramma ancora in analisi */
+function caricaNelWorker(){
+  return new Promise((ok, no) => {
+    let w;
+    try { w = new Worker('mani-worker.js'); } catch (err){ no(err); return; }
+    w.onerror = ev => { w.terminate(); no(new Error(ev.message || 'worker')); };
+    w.onmessage = ev => {
+      const m = ev.data;
+      if (m.tipo === 'errore'){ w.terminate(); no(new Error(m.messaggio)); return; }
+      if (m.tipo !== 'pronto') return;
+      w.onerror = () => { inVolo = 0; inviati.length = 0; };
+      w.onmessage = ev2 => {
+        if (ev2.data.tipo !== 'mani') return;
+        inVolo = Math.max(0, inVolo - 1);
+        const partito = inviati.shift();
+        if (MISURA) misura.risultato(ev2.data.landmarks, partito);
+        leggiMani(ev2.data.landmarks || [], performance.now(), ev2.data.lati || []);
+      };
+      ok({ worker: w });
+    };
+    w.postMessage({ tipo: 'carica', base: TASKS_VISION, modello: HAND_MODEL, soglie: SOGLIE });
+  });
+}
+async function caricaSullaPagina(mod, fileset){
+  const opzioni = d => ({ baseOptions: { modelAssetPath: HAND_MODEL, delegate: d }, runningMode: 'VIDEO', numHands: 2, minHandDetectionConfidence: SOGLIE.rilevamento, minHandPresenceConfidence: SOGLIE.presenza, minTrackingConfidence: SOGLIE.tracciamento });
+  try { return { locale: await mod.HandLandmarker.createFromOptions(fileset, opzioni('GPU')) }; }
+  catch (e){ return { locale: await mod.HandLandmarker.createFromOptions(fileset, opzioni('CPU')) }; }
+}
+async function analizzaMani(ts){
+  if (!mani || inVolo >= IN_VOLO) return;
+  if (mani.worker){
+    inVolo++;
+    const partito = performance.now();
+    /* in fila: con due fotogrammi in volo, il secondo non deve partire prima del primo
+       (il modello vuole tempi crescenti, e "inviati" deve restare nello stesso ordine) */
+    inFila = inFila.then(async () => {
+      try {
+        const fotogramma = await createImageBitmap(video, { resizeWidth: INPUT_MANI, resizeHeight: Math.round(INPUT_MANI * video.videoHeight / video.videoWidth) });
+        inviati.push(partito);
+        mani.worker.postMessage({ tipo: 'analizza', fotogramma, t: ts }, [fotogramma]);
+      } catch (e){ inVolo = Math.max(0, inVolo - 1); }
+    });
+  } else {
+    try {
+      const partito = performance.now();
+      const r = mani.locale.detectForVideo(video, ts);
+      if (MISURA) misura.risultato(r && r.landmarks, partito);
+      const lati = (r && r.handedness || []).map(h => (h && h[0] && h[0].categoryName) || null);
+      leggiMani(r && r.landmarks || [], performance.now(), lati);
+    } catch (e){}
+  }
+}
+
+/* ---- avvio: camera + modelli ---- */
+/* Come nell'entrata del sito: la camera si chiede dal tasto, poi una barra con l'avanzamento
+   vero (camera → modello delle mani → ritaglio della persona); la camera compare quando tutto
+   è pronto. L'elenco resta a portata di mano in ogni momento: se lo scegli a metà, l'avvio
+   si ferma (tentativo) e la camera si spegne. */
+let avviato = false, modelli = null;
+function caricaModelli(){
+  if (modelli) return modelli;
+  modelli = (async () => {
+    const mod = await import(TASKS_VISION + '/vision_bundle.mjs');
+    progresso(.4);
+    const fileset = await mod.FilesetResolver.forVisionTasks(TASKS_VISION + '/wasm');
+    progresso(.5);
+    const segOpz = d => ({ baseOptions: { modelAssetPath: SEG_MODEL, delegate: d }, runningMode: 'VIDEO', outputCategoryMask: false, outputConfidenceMasks: true });
+    /* il ritaglio della persona è un di più (le carte che passano dietro al corpo): se non
+       si carica, le mani funzionano lo stesso e le carte passano solo davanti */
+    const caricaSeg = async () => {
+      try { return await mod.ImageSegmenter.createFromOptions(fileset, segOpz('GPU')); }
+      catch (e){ try { return await mod.ImageSegmenter.createFromOptions(fileset, segOpz('CPU')); } catch (e2){ return null; } }
+    };
+    const caricaMani = async () => {
+      if (typeof Worker === 'function' && typeof createImageBitmap === 'function' && typeof OffscreenCanvas === 'function'){
+        try { return await caricaNelWorker(); } catch (e){ /* si ripiega sulla pagina */ }
+      }
+      return caricaSullaPagina(mod, fileset);
+    };
+    let fatti = 0;
+    const conta = p => p.then(v => { progresso(.5 + ++fatti * .25); return v; });
+    [segmenter, mani] = await Promise.all([conta(caricaSeg()), conta(caricaMani())]);
+  })();
+  modelli.catch(() => { modelli = null; });             /* se non va, al prossimo avvio si riprova */
+  return modelli;
+}
+async function avvia(){
+  if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    mostraElenco(T.noCamera); return;
+  }
+  const mio = ++tentativo;
+  /* di ritorno dall'elenco i modelli ci sono già: si riaccende solo la camera, senza barra */
+  if (!avviato){ mostraAvvio('carica'); progresso(.05, T.consenti); }
+  try {
+    if (!flusso) await accendiCamera();
+  } catch (err){
+    if (mio === tentativo){ $('start').dataset.fase = 'invito'; mostraElenco(T.negata); }
+    return;
+  }
+  if (mio !== tentativo){ spegniCamera(); return; }     /* nel frattempo ha scelto l'elenco */
+  let senzaMani = false;
+  if (!avviato && !PROVA){
+    progresso(.25);
+    try { await caricaModelli(); } catch (err){ senzaMani = true; }
+    if (mio !== tentativo) return;
+  }
+  const prima = !avviato;
+  mostraCamera(); etichetta(); adatta();
+  if (prima){ avviato = true; requestAnimationFrame(disegna); }
+  $('status').textContent = PROVA ? TESTO_PROVA : (senzaMani || !mani) ? T.noMani : '';
+  /* la guida parte da sola alla prima visita (o con ?tutorial); poi resta il tasto "come" */
+  if (prima && !REGISTRA && !senzaMani){
+    let fatto = false; try { fatto = localStorage.getItem(TUTORIAL_FATTO) === '1'; } catch (e){}
+    if (PARAMETRI.has('tutorial') || (!fatto && !PROVA)) avviaTutorial();
+  }
+}
+$('go').onclick = avvia;
+$('skip').onclick = $('skip2').onclick = $('toList').onclick = () => mostraElenco();
+$('toCam').onclick = avvia;
+
+/* ---- maschera della persona (canale verde) ---- */
+let mImg = null, precedente = null;
+function leggiMaschera(res){
+  const masks = res && res.confidenceMasks;
+  if (!masks || !masks.length) return;
+  const m = masks[masks.length - 1];          /* con più categorie, l'ultima è la persona */
+  const w = m.width, h = m.height, f = m.getAsFloat32Array();
+  if (maschera.width !== w || maschera.height !== h){
+    maschera.width = w; maschera.height = h;
+    mImg = mctx.createImageData(w, h); precedente = new Float32Array(w * h);
+    maskTex.dispose();
+  }
+  let bordo = 0, campioni = 0;                /* bordo "persona" → maschera rovesciata */
+  for (let x = 0; x < w; x += 4){ bordo += f[x]; campioni++; }
+  for (let y = 0; y < h; y += 4){ bordo += f[y * w] + f[y * w + w - 1]; campioni += 2; }
+  const giraM = bordo / campioni > .5;
+  const d = mImg.data;
+  for (let i = 0; i < w * h; i++){
+    const a = precedente[i] = precedente[i] * .4 + (giraM ? 1 - f[i] : f[i]) * .6;
+    d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = a * 255; d[i * 4 + 3] = 255;
+  }
+  mctx.putImageData(mImg, 0, 0);
+  maskTex.needsUpdate = true;
+  piano.visible = true;
+}
+
+/* ---- mani: chi tiene e chi sceglie ---- */
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const centroPalmo = lm => { const a = aSchermo(lm[0]), b = aSchermo(lm[9]); return { x: a.x + (b.x - a.x) * .7, y: a.y + (b.y - a.y) * .7 }; };
+const palmoPx = lm => { const a = aSchermo(lm[0]), b = aSchermo(lm[9]); return Math.hypot((a.x - b.x) * W, (a.y - b.y) * H); };
+function leggiMani(lista, ora, lati = []){
+  maniViste = lista;
+  if (REGISTRA) registraFotogramma(lista, lati, ora);
+  if (!lista.length || !W || !H) return;              /* schermo non ancora misurato */
+
+  /* i ruoli restano attaccati alle mani: ogni mano è quella che, un attimo
+     prima, era più vicina a dove si trova ora. Se compaiono insieme, quella
+     a sinistra tiene. Se il tracking ne perde una per un istante, l'altra
+     non cambia ruolo (e l'anello non salta sulla mano sbagliata). */
+  const centri = lista.map(centroPalmo);
+  const recenteT = ora - tiene.vistaA < TOLLERANZA, recenteS = ora - sceglie.vistaA < TOLLERANZA;
+  const daT = c => Math.hypot(c.x - tiene.px, c.y - tiene.py), daS = c => Math.hypot(c.x - sceglie.px, c.y - sceglie.py);
+  let t = 0, s = -1;
+  if (lista.length > 1){
+    if (recenteT && recenteS) t = daT(centri[0]) + daS(centri[1]) <= daT(centri[1]) + daS(centri[0]) ? 0 : 1;
+    else if (recenteT) t = daT(centri[0]) <= daT(centri[1]) ? 0 : 1;
+    else if (recenteS) t = daS(centri[0]) <= daS(centri[1]) ? 1 : 0;
+    else t = centri[0].x < centri[1].x ? 0 : 1;
+    s = 1 - t;
+  } else if (recenteT && recenteS && daS(centri[0]) < daT(centri[0])){
+    t = -1; s = 0;                                      /* è rimasta solo quella che sceglie */
+  }
+  if (s >= 0){ sceglie.px = centri[s].x; sceglie.py = centri[s].y; latoStabile(sceglie, lati[s], recenteS); }
+  if (t < 0){ aggiornaCursore(lista[s], ora); return; }
+  tiene.px = centri[t].x; tiene.py = centri[t].y; latoStabile(tiene, lati[t], recenteT);
+  if (MISURA) misura.mano(centri[t]);
+  const lm = lista[t];
+  if (ora - tiene.vistaA > TOLLERANZA) ['x', 'y', 'palmo', 'sen', 'cos'].forEach(k => filtri[k].azzera());
+  const polso = aSchermo(lm[0]), medio = aSchermo(lm[9]);
+  const ang = Math.atan2((medio.x - polso.x) * W, -(medio.y - polso.y) * H);   /* 0 = dita in su */
+  tiene.x = filtri.x.filtra(centri[t].x, ora);
+  tiene.y = filtri.y.filtra(centri[t].y, ora);
+  tiene.palmo = filtri.palmo.filtra(palmoPx(lm) || tiene.palmo, ora);
+  tiene.sen = filtri.sen.filtra(Math.sin(ang), ora);
+  tiene.cos = filtri.cos.filtra(Math.cos(ang), ora);
+  tiene.vistaA = ora;
+  /* pugno = l'anello si ferma: al massimo un dito disteso; si riapre con almeno tre */
+  const distese = [[8, 6], [12, 10], [16, 14], [20, 18]].filter(([p, n]) => dist(lm[p], lm[0]) > dist(lm[n], lm[0]) * 1.12).length;
+  tiene.pugno = tiene.pugno ? distese < 3 : distese <= 1;
+  /* la mano che tiene sceglie anche: il pizzico apre la carta davanti (stessa soglia del cursore) */
+  const pollice = aSchermo(lm[4]), indiceP = aSchermo(lm[8]);
+  const rapporto = Math.hypot((pollice.x - indiceP.x) * W, (pollice.y - indiceP.y) * H) / (palmoPx(lm) || 1e-3);
+  const pz = !tiene.pugno && (tiene.pizzico ? rapporto < PIZZICO * 1.5 : rapporto < PIZZICO);
+  if (pz && !tiene.pizzico) tiene.clic = true;
+  tiene.pizzico = pz;
+
+  if (s >= 0) aggiornaCursore(lista[s], ora);
+  /* a progetto aperto, con una mano sola, è lei il cursore: indica e pizzica il collegamento o fuori */
+  else if (morph.i >= 0) aggiornaCursore(lm, ora);
+}
+/* destra o sinistra, ma stabile: MediaPipe a volte inverte l'etichetta per un fotogramma
+   (mano di taglio), e il fantasma si specchiava avanti e indietro. Una mano tiene la sua
+   etichetta finché quella opposta non arriva LATO_CONFERMA volte di fila; se la mano era
+   sparita (non recente), si riparte dall'etichetta nuova. */
+const LATO_CONFERMA = 6;
+function latoStabile(mano, nuovo, recente){
+  if (!nuovo) return;
+  if (!recente || !mano.lato){ mano.lato = nuovo; mano.contro = 0; return; }
+  if (nuovo === mano.lato){ mano.contro = 0; return; }
+  if (++mano.contro >= LATO_CONFERMA){ mano.lato = nuovo; mano.contro = 0; }
+}
+/* la mano che sceglie: punta dell'indice = cursore, pizzico = clic */
+function aggiornaCursore(s, ora){
+  const punta = aSchermo(s[8]), c = centroPalmo(s);
+  sceglie.ax = c.x; sceglie.ay = c.y; sceglie.palmo = palmoPx(s) || sceglie.palmo;   /* per agganciarle il fantasma */
+  if (ora - sceglie.vistaA > TOLLERANZA){ filtri.cx.azzera(); filtri.cy.azzera(); sceglie.pizzico = false; }
+  sceglie.x = filtri.cx.filtra(punta.x, ora);
+  sceglie.y = filtri.cy.filtra(punta.y, ora);
+  /* in pixel dello schermo, come il palmo: nelle coordinate della camera (0..1) x e y hanno
+     scale diverse (16:9) e la soglia cambiava con l'orientamento della mano */
+  const pollice = aSchermo(s[4]);
+  const rapporto = Math.hypot((pollice.x - punta.x) * W, (pollice.y - punta.y) * H) / (palmoPx(s) || 1e-3);
+  const pizzico = sceglie.pizzico ? rapporto < PIZZICO * 1.5 : rapporto < PIZZICO;
+  if (pizzico && !sceglie.pizzico) sceglie.clic = true;         /* fronte di salita */
+  sceglie.pizzico = pizzico;
+  sceglie.vistaA = ora;
+}
+
+/* ---- il cursore della mano e "tieni fermo = clic" (come nel sito: SOSTA_TASTI in index.html) ----
+   Il cursore c'è quando una mano indica: la seconda mano sull'anello, o la mano sola a
+   progetto aperto. Fermo SOSTA_MS su un tasto, l'anello si riempie e vale un clic. */
+const cursoreEl = $('cursore');
+const SOSTA_TASTI = '.sitenav a, .wordmark, #toTutorial, #toList, #tSalta, #pLink, [data-sosta]';
+const SOSTA_MS = 1200, SOSTA_RAGGIO = 26;
+const sosta = { el: null, da: 0, x: 0, y: 0, fatto: false };
+function fineSosta(){ cursoreEl.classList.remove('sosta'); cursoreEl.style.removeProperty('--sosta'); }
+function nascondiCursore(){ cursoreEl.hidden = true; cursoreEl.classList.remove('pinch'); fineSosta(); sosta.el = null; }
+function sostaClic(x, y, aperta, ora){
+  const el = aperta ? document.elementFromPoint(x, y) : null;
+  const tasto = el && el.closest ? el.closest(SOSTA_TASTI) : null;
+  if (!tasto || tasto !== sosta.el || Math.hypot(x - sosta.x, y - sosta.y) > SOSTA_RAGGIO){
+    if (tasto !== sosta.el) sosta.fatto = false;
+    Object.assign(sosta, { el: tasto, da: ora, x, y });
+    fineSosta(); return;
+  }
+  if (sosta.fatto) return;
+  const k = Math.min(1, (ora - sosta.da) / SOSTA_MS);
+  cursoreEl.classList.add('sosta'); cursoreEl.style.setProperty('--sosta', k.toFixed(3));
+  if (k < 1) return;
+  sosta.fatto = true; fineSosta();
+  tasto.click();
+}
+
+/* ---- disegno ---- */
+const OSSA =[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+const morbido = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+let ultimoT = performance.now(), ultimoTs = 0, frame = 0, angolo = 0, vaPrima = 0, presenza = 0, crescita = 0, frenata = 1;
+const velo = $('velo'), progettoEl = $('progetto'), hudBasso = $('hudBottom');
+const vista = { x: .5, y: .5, palmo: 0, ang: 0, pronta: false };   /* ciò che si disegna */
+const pos = new THREE.Vector3(), bordo = new THREE.Vector3();
+function disegna(ora){
+  requestAnimationFrame(disegna);
+  if (stage.hidden || video.readyState < 2) return;
+  const dt = Math.min(.05, (ora - ultimoT) / 1000); ultimoT = ora;
+  if (PROVA) manoFinta(ora);
+  const va = video.videoWidth / video.videoHeight;
+  if (va !== vaPrima){ vaPrima = va; adatta(); }
+
+  const ts = Math.max(ultimoTs + 1, Math.round(ora)); ultimoTs = ts;
+  analizzaMani(ts);
+  if (segmenter && (frame++ & 1)){ try { segmenter.segmentForVideo(video, ts, leggiMaschera); } catch (e){} }
+
+  /* la mano che tiene c'è (o c'era un attimo fa)? Se si perde, l'anello resta dov'era e
+     sfuma (presenza → opacità); quando ricompare, le carte ricrescono (crescita → grandezza) */
+  const c = ora - tiene.vistaA < TOLLERANZA;
+  presenza += ((c ? 1 : 0) - presenza) * (1 - Math.pow(c ? .01 : .2, dt));
+  if (c) crescita += (1 - crescita) * (1 - Math.pow(.01, dt));
+  else if (presenza < .01) crescita = 0;
+  radice.visible = presenza > .01;
+  if (c){
+    const k = vista.pronta ? 1 - Math.pow(1e-8, dt) : 1;    /* si scivola tra un'analisi e l'altra */
+    /* si anticipa la mano della sua velocità × il ritardo del tracking, così con la mano veloce l'anello non resta indietro */
+    const avanti = (f, v) => v + Math.max(-.08, Math.min(.08, (f.dx || 0) * PREVISIONE));
+    const mx = avanti(filtri.x, tiene.x), my = avanti(filtri.y, tiene.y);
+    vista.x += (mx - vista.x) * k; vista.y += (my - vista.y) * k;
+    vista.palmo += (tiene.palmo - vista.palmo) * k;
+    vista.ang += (Math.atan2(tiene.sen, tiene.cos) - vista.ang) * k;
+    vista.pronta = true;
+  } else if (presenza < .01) vista.pronta = false;
+
+  /* l'anello sulla mano */
+  const palmoMondo = vista.palmo / H * pianoH;
+  const R = Math.max(1e-4, palmoMondo * RAGGIO * (.6 + .4 * morbido(crescita)));
+  /* profondità limitata: la carta davanti non supera PROSPETTIVA volte quella dietro
+     e non arriva mai addosso all'obiettivo, per quanto la mano sia vicina */
+  const Rz = Math.min(R, DIST * (PROSPETTIVA - 1) / (PROSPETTIVA + 1));
+  radice.position.set((vista.x - .5) * pianoW, (.5 - vista.y) * pianoH, 0);
+  radice.rotation.z = -vista.ang * SEGUI_INCLINAZIONE;  /* 0 = l'anello resta orizzontale */
+
+  /* la camera si mette di fronte all'anello: senza, con la mano di lato l'anello è visto
+     di sbieco e sembra storto. Spostamento dell'obiettivo (off-axis): la camera si sposta
+     sull'anello e la proiezione compensa, così tutto ciò che sta a z = 0 (la persona, la sua
+     maschera) resta esattamente dov'era; cambia solo la prospettiva di ciò che è davanti o dietro.
+     Con il progetto aperto la camera torna al centro. */
+  const sposta = 1 - morph.e, cxw = radice.position.x * sposta, cyw = radice.position.y * sposta;
+  camera.position.set(cxw, cyw, DIST); camera.updateMatrixWorld();
+  camera.updateProjectionMatrix();
+  camera.projectionMatrix.elements[8] = -2 * cxw / pianoW;
+  camera.projectionMatrix.elements[9] = -2 * cyw / pianoH;
+  camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+
+  /* LA GHIERA: con la mano in vista c'è sempre una carta davanti (la scelta); ruotare il polso
+     fa scattare alla successiva o alla precedente. Senza mani l'anello gira piano da solo. */
+  if (c && morph.i < 0){
+    if (scelta < 0) scegli(cartaDavanti());
+    const a = Math.atan2(tiene.sen, tiene.cos);
+    if (ghiera.zero === null) ghiera.zero = a;
+    const gradi = THREE.MathUtils.radToDeg(Math.atan2(Math.sin(a - ghiera.zero), Math.cos(a - ghiera.zero)));
+    if (Math.abs(gradi) > GHIERA_SOGLIA){
+      const ogni = Math.abs(gradi) > GHIERA_VELOCE ? GHIERA_VELOCE_MS : GHIERA_MS;
+      if (ora - ghiera.ultimo > ogni){
+        ghiera.ultimo = ora; ghiera.passi++;
+        scegli((scelta + (gradi > 0 ? 1 : -1) + CARTE) % CARTE);
+      }
+    } else ghiera.ultimo = 0;                            /* tornato dritto: il prossimo giro scatta subito */
+  } else if (!c){
+    ghiera.zero = null;
+    if (scelta >= 0 && morph.i < 0 && presenza < .05) scegli(-1);   /* mano via da un po': riparte il giro lento */
+  }
+  /* il pizzico della mano che tiene: apre la carta davanti (a progetto aperto vale il cursore, sotto) */
+  if (tiene.clic){
+    tiene.clic = false;
+    if (c && morph.i < 0 && scelta >= 0 && !(ora - sceglie.vistaA < TOLLERANZA)) apri(scelta);
+  }
+
+  /* gira; una carta scelta viene portata davanti */
+  if (scelta >= 0){
+    let mira = carte[scelta].a - Math.PI / 2;
+    mira += Math.round((angolo - mira) / (Math.PI * 2)) * Math.PI * 2;   /* la via più corta */
+    angolo += (mira - angolo) * (1 - Math.pow(.02, dt));
+  } else {
+    frenata += ((tiene.pugno ? 0 : 1) - frenata) * (1 - Math.pow(.001, dt));
+    angolo += THREE.MathUtils.degToRad(ROTAZIONE) * frenata * dt;
+  }
+  carte.forEach(cc => {
+    const a = cc.a - angolo;                            /* come Rotate Y, ma con la profondità schiacciata a Rz */
+    cc.perno.position.set(Math.cos(a) * R, 0, Math.sin(a) * Rz);
+  });
+  radice.updateMatrixWorld(true);
+
+  /* dove sta ogni carta sullo schermo (per il cursore) */
+  const lato = Math.min(palmoMondo * LATO, pianoH * CARTA_MAX);   /* larghezza di una carta nel mondo */
+  carte.forEach(cc => {
+    cc.perno.getWorldPosition(pos);
+    bordo.copy(pos); bordo.x += lato * cc.s * .5;
+    const zMondo = pos.z;
+    pos.project(camera); bordo.project(camera);
+    cc.schermo.x = (pos.x + 1) / 2; cc.schermo.y = (1 - pos.y) / 2;
+    cc.schermo.r = Math.abs(bordo.x - pos.x) / 2 * W * 1.1;      /* mezza larghezza in pixel */
+    cc.schermo.z = zMondo;
+  });
+
+  /* il cursore: sopra quale carta (la più vicina a chi guarda, tra quelle colpite);
+     con un progetto aperto conta solo se è sopra l'immagine o fuori */
+  const cursore = ora - sceglie.vistaA < TOLLERANZA && (presenza > .5 || morph.i >= 0);
+  sopra = -1;
+  let sopraProgetto = false;
+  if (cursore && morph.i < 0){
+    let meglio = -Infinity;
+    carte.forEach((cc, i) => {
+      const d = Math.hypot((cc.schermo.x - sceglie.x) * W, (cc.schermo.y - sceglie.y) * H);
+      if (d < cc.schermo.r * PROPORZIONE && cc.schermo.z > meglio){ meglio = cc.schermo.z; sopra = i; }
+    });
+  }
+  /* a progetto aperto: dov'è l'immagine (o il modello) sullo schermo, e dove sta il cursore
+     della mano o del mouse rispetto al suo centro (serve a girare il modello) */
+  let girante = null;
+  if (morph.i >= 0){
+    const c2 = carte[morph.i].carta, alto = new THREE.Vector3(), mezzo = carte[morph.i].modello ? MODELLO_LUNGO * .5 : .5;
+    c2.getWorldPosition(pos); bordo.copy(pos); alto.copy(pos);
+    bordo.x += c2.scale.x * mezzo; alto.y += c2.scale.x * PROPORZIONE * .5;
+    pos.project(camera); bordo.project(camera); alto.project(camera);
+    const cx = (pos.x + 1) / 2, cy = (1 - pos.y) / 2, hw = Math.abs(bordo.x - pos.x) / 2, hh = Math.abs(alto.y - pos.y) / 2;
+    const dentro = q => Math.abs(q.x - cx) < hw && Math.abs(q.y - cy) < hh;
+    if (cursore) sopraProgetto = dentro(sceglie);
+    const fonte = cursore ? sceglie : (ora - mouse.t < 2000 ? mouse : null);
+    if (fonte && dentro(fonte)) girante = { dx: (fonte.x - cx) / hw, dy: (fonte.y - cy) / hh };
+  }
+  /* il collegamento dell'anteprima: bersaglio con un margine di 24 px, perché la mano non è un mouse */
+  const linkEl = $('pLink');
+  let sopraLink = false;
+  if (cursore && morph.i >= 0 && !linkEl.hidden){
+    const b = linkEl.getBoundingClientRect(), mx = sceglie.x * W, my = sceglie.y * H;
+    sopraLink = mx > b.left - 24 && mx < b.right + 24 && my > b.top - 24 && my < b.bottom + 24;
+  }
+  linkEl.classList.toggle('sopra', sopraLink);
+  /* il pizzico vale solo su un bersaglio. Anello: su una carta apre l'anteprima.
+     Anteprima: sull'immagine o sul collegamento porta al progetto; fuori torna all'anello */
+  if (sceglie.clic){
+    sceglie.clic = false;
+    if (cursore){
+      if (MISURA) misura.clic(morph.i >= 0 ? 0 : sopra, ora);
+      if (morph.i >= 0){
+        if (morph.verso > 0 && morph.e > .99){
+          const p = PROGETTI[carte[morph.i].progetto];
+          if ((sopraLink || sopraProgetto) && p.link) vaiAlProgetto();
+          else if (!sopraLink && !sopraProgetto) chiudi();
+        }
+      }
+      else if (sopra >= 0) apri(sopra);
+    }
+  }
+
+  /* le carte: comparsa, rivolte quasi alla camera, ingrandite se sopra o scelte */
+  carte.forEach((cc, i) => {
+    cc.carta.material.uniforms.tempo.value = ora / 1000;
+    if (i === morph.i) return;                          /* quella che diventa il progetto si muove da sé */
+    const comp = Math.min(1, Math.max(0, crescita * 1.6 - i / CARTE * .6));
+    const mira = (i === scelta ? 1.6 : 1) * (i === sopra ? 1.15 : 1);
+    cc.s += (mira - cc.s) * (1 - Math.pow(.004, dt));
+    cc.carta.scale.setScalar(Math.max(1e-4, lato * cc.s * morbido(comp)));
+    cc.perno.getWorldPosition(pos);
+    const fuori = Math.atan2(pos.x - radice.position.x, pos.z);
+    cc.carta.rotation.y = fuori * (1 - VERSO_CAMERA);
+    const spenta = scelta >= 0 && i !== scelta;
+    cc.carta.material.uniforms.opacita.value = (spenta ? .35 : .9 + .1 * Math.max(0, pos.z / Rz)) * presenza * (1 - morph.e);
+    cc.carta.material.uniforms.scala.value = RITAGLIO;
+  });
+
+  /* la carta che diventa il progetto (o torna nell'anello) */
+  if (morph.i >= 0){
+    const cc = carte[morph.i], c2 = cc.carta;
+    const t = Math.min(1, (ora - morph.t0) / (morph.verso > 0 ? APRI_MS : CHIUDI_MS));
+    const e = morph.verso > 0 ? potenza4(t) : morbido(t);
+    let a;
+    if (morph.verso > 0) a = posaProgetto();
+    else {
+      /* il suo posto sull'anello, che intanto ha continuato a muoversi */
+      a = posaDi(cc.perno);
+      const fuori = Math.atan2(a.p.x - radice.position.x, a.p.z);
+      a.q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), fuori * (1 - VERSO_CAMERA)));
+      a.s = Math.max(1e-4, lato * cc.s);
+    }
+    c2.position.lerpVectors(morph.da.p, a.p, e);
+    c2.quaternion.slerpQuaternions(morph.da.q, a.q, e);
+    c2.scale.setScalar(morph.da.s + (a.s - morph.da.s) * e);
+    morph.e = morph.verso > 0 ? e : 1 - e;
+    c2.material.uniforms.scala.value = RITAGLIO - (RITAGLIO - 1) * morph.e;
+    c2.material.uniforms.opacita.value = Math.max(presenza, morph.e);
+    if (morph.verso > 0 && !morph.testoFatto && e >= TESTO_DA){ morph.testoFatto = true; decodifica($('pTitolo'), PROGETTI[cc.progetto].nome, 700); }
+    if (morph.verso < 0 && t >= 1){
+      cc.perno.attach(c2); c2.position.set(0, 0, 0); c2.rotation.set(0, 0, 0);
+      morph.i = -1; morph.e = 0; scelta = -1;
+    }
+  }
+  velo.style.opacity = (VELO * morph.e).toFixed(3);
+  document.body.classList.toggle('aperto', morph.e > .5);
+  progettoEl.style.opacity = Math.max(0, (morph.e - TESTO_DA) / (1 - TESTO_DA)).toFixed(3);
+  hudBasso.style.opacity = (1 - Math.min(1, morph.e * 2)).toFixed(3);   /* il titolo in basso lascia il posto al progetto */
+  linkEl.style.pointerEvents = morph.e > .99 ? 'auto' : 'none';          /* cliccabile col mouse solo ad anteprima aperta */
+  aggiornaModelli(dt, girante);
+
+  disegnaConScia();
+
+  /* le mani: tratto d'inchiostro su un alone di carta (la lingua della mano fantasma del sito),
+     a tratto pieno perché sono le tue. Poi il cursore, che è quello del sito (.hand-cursor) */
+  pctx.clearRect(0, 0, W, H);
+  pctx.lineCap = pctx.lineJoin = 'round';
+  for (const lm of maniViste){
+    const q = lm.map(v => { const s = aSchermo(v); return { x: s.x * W, y: s.y * H }; });
+    pctx.beginPath();
+    for (const [a, b] of OSSA){ pctx.moveTo(q[a].x, q[a].y); pctx.lineTo(q[b].x, q[b].y); }
+    pctx.globalAlpha = .85; pctx.strokeStyle = CARTA; pctx.lineWidth = 6; pctx.stroke();
+    pctx.globalAlpha = 1; pctx.strokeStyle = INCHIOSTRO; pctx.lineWidth = 1.5; pctx.stroke();
+    for (const s of q){
+      pctx.beginPath(); pctx.arc(s.x, s.y, 4, 0, Math.PI * 2); pctx.fillStyle = CARTA; pctx.fill();
+      pctx.beginPath(); pctx.arc(s.x, s.y, 2.2, 0, Math.PI * 2); pctx.fillStyle = INCHIOSTRO; pctx.fill();
+    }
+  }
+  if (cursore){
+    const cx = sceglie.x * W, cy = sceglie.y * H;
+    cursoreEl.hidden = false;
+    cursoreEl.style.transform = 'translate(' + (cx - 14).toFixed(1) + 'px,' + (cy - 14).toFixed(1) + 'px)';
+    cursoreEl.classList.toggle('pinch', sceglie.pizzico);
+    sostaClic(cx, cy, !sceglie.pizzico, ora);
+  } else nascondiCursore();
+  aggiornaTutorial(ora);
+  if (MISURA) misura.fotogramma(ora, presenza > .5);
+}
+
+/* ---- MANI GUIDA: il tutorial ----
+   Le mani guida sono registrazioni delle mani di Edoardo (mani-guida/<gesto>.json),
+   fatte con ?registra. Il fantasma insegna la FORMA: è una sagoma sola, tratteggiata,
+   agganciata al palmo del visitatore e scalata sulla sua mano. Se il visitatore usa
+   l'altra mano rispetto alla registrazione (mancino), il fantasma si specchia.
+   Il passo riesce quando scatta lo stesso rilevatore dell'interfaccia (pugno, pizzico),
+   tenuto per un tempo minimo: niente percentuali a parte.
+   Formato (mani-guida/1): { formato, gesto, registrato, camera:{w,h}, scala:10000,
+   fotogrammi:[{ t (ms), mani:[{ lato, punti:[x,y,z ×21, interi ×scala] }] }] } */
+const GUIDE = { aperta: null, pugno: null, pizzico: null };
+const GUIDA_ALFA = .75;   /* il tratteggio del fantasma: nel sito è .55 sul bianco, qui più pieno perché sotto c'è la camera */
+const TUTORIAL_FATTO = 'lavori_tutorial_v2';   /* v2: l'anello a una mano sola */
+Object.keys(GUIDE).forEach(g => fetch('mani-guida/' + g + '.json').then(r => r.ok ? r.json() : null)
+  .then(d => { if (d && d.fotogrammi && d.fotogrammi.length > 1) GUIDE[g] = d; }).catch(() => {}));
+
+/* la registrazione al tempo ms (in loop, con una pausa), interpolando tutti i 21 punti */
+function guidaAl(d, ms){
+  const f = d.fotogrammi, fine = f[f.length - 1].t;
+  let t = ms % (fine + 400); if (t > fine) t = fine;
+  let i = 0; while (i < f.length - 2 && f[i + 1].t < t) i++;
+  const a = f[i], b = f[i + 1], k = b.t > a.t ? Math.min(1, Math.max(0, (t - a.t) / (b.t - a.t))) : 0;
+  const ma = a.mani[0], mb = (b.mani[0] || ma);
+  if (!ma) return null;
+  const s = d.scala, w = d.camera.w, h = d.camera.h, punti = [];
+  for (let j = 0; j < 21; j++){
+    const xa = ma.punti[j * 3] / s, ya = ma.punti[j * 3 + 1] / s, xb = mb.punti[j * 3] / s, yb = mb.punti[j * 3 + 1] / s;
+    punti.push({ x: (xa + (xb - xa) * k) * w, y: (ya + (yb - ya) * k) * h });
+  }
+  return { lato: ma.lato, punti };
+}
+/* disegna il fantasma con il centro del palmo su "ancora" (px) e il palmo lungo "palmo" (px).
+   Lo stesso disegno del sito (disegnaFantasma in index.html): tratteggio d'inchiostro sopra una
+   traccia larga color carta, che lo stacca dalla camera come là lo stacca dal testo. */
+function disegnaGuida(g, ancora, palmo, lato, giro = 0, c = pctx){
+  const p = g.punti, A = { x: p[0].x + (p[9].x - p[0].x) * .7, y: p[0].y + (p[9].y - p[0].y) * .7 };
+  const s = palmo / (Math.hypot(p[9].x - p[0].x, p[9].y - p[0].y) || 1);
+  /* lo schermo è lo specchio della camera (-1); una mano diversa da quella registrata specchia di nuovo (+1) */
+  const verso = lato && g.lato && lato !== g.lato ? 1 : -1;
+  /* giro: il fantasma ruota sul palmo (radianti), per insegnare la ghiera */
+  const cg = Math.cos(giro), sg = Math.sin(giro);
+  const q = p.map(v => { const dx = verso * (v.x - A.x) * s, dy = (v.y - A.y) * s; return { x: ancora.x + dx * cg - dy * sg, y: ancora.y + dx * sg + dy * cg }; });
+  c.save();
+  c.lineCap = c.lineJoin = 'round';
+  c.beginPath();
+  for (const [a, b] of OSSA){ c.moveTo(q[a].x, q[a].y); c.lineTo(q[b].x, q[b].y); }
+  c.save();
+  c.globalAlpha = .9; c.strokeStyle = CARTA; c.lineWidth = Math.max(10, palmo * .16);
+  c.shadowColor = CARTA; c.shadowBlur = 12;
+  c.stroke();
+  c.restore();
+  c.strokeStyle = c.fillStyle = INCHIOSTRO; c.globalAlpha = GUIDA_ALFA; c.lineWidth = 2;
+  c.setLineDash([5, 5]); c.stroke(); c.setLineDash([]);
+  for (const v of q){ c.beginPath(); c.arc(v.x, v.y, 2, 0, Math.PI * 2); c.fill(); }
+  c.restore();
+}
+
+const ora_ = () => performance.now();
+const manoTiene = () => ora_() - tiene.vistaA < 150, manoSceglie = () => ora_() - sceglie.vistaA < 150;
+/* LA GUIDA, con lo stesso riquadro e lo stesso comportamento di quelle del sito (GUIDE_GESTI in
+   index.html): nome del posto e passo ("lavori · 1 / 4"), il gesto, come si fa, "salta". Il passo
+   va avanti solo quando il gesto lo fai davvero. A una mano sola: alza la mano, ruota il polso
+   (due scatti della ghiera), pizzica per aprire, e a progetto aperto muovi e pizzica fuori. */
+const PASSI = [
+  { guida: 'aperta',  ruolo: 'tiene',   ok: () => manoTiene() && !tiene.pugno,   tenere: 600 },
+  { guida: 'aperta',  ruolo: 'tiene',   ok: () => ghiera.passi - tut.base >= 2,  tenere: 0, ruota: true },
+  { guida: 'pizzico', ruolo: 'tiene',   ok: () => morph.i >= 0,                  tenere: 0 },
+  { guida: 'pizzico', ruolo: 'sceglie', ok: () => morph.i < 0,                   tenere: 0 },
+];
+const tut = { attivo: false, i: 0, okDa: -1, t0: 0, base: 0 };
+function avviaTutorial(){
+  Object.assign(tut, { attivo: true, i: 0, okDa: -1, t0: ora_() });
+  $('tutorial').hidden = false; document.body.classList.add('guida'); mostraPasso();
+}
+function mostraPasso(){
+  tut.base = ghiera.passi;   /* gli scatti contano da qui */
+  $('tPasso').textContent = T.guida + ' · ' + (tut.i + 1) + ' / ' + PASSI.length;
+  $('tTesto').textContent = T.passi[tut.i][0];
+  $('tCome').textContent = T.passi[tut.i][1];
+  /* all'ultimo passo la guida è già imparata: se da qui si va al debrief, non riparte da capo */
+  if (tut.i === PASSI.length - 1){ try { localStorage.setItem(TUTORIAL_FATTO, '1'); } catch (e){} }
+}
+function fineTutorial(){
+  tut.attivo = false; $('tutorial').hidden = true; document.body.classList.remove('guida');
+  try { localStorage.setItem(TUTORIAL_FATTO, '1'); } catch (e){}
+}
+function aggiornaTutorial(ora){
+  if (!tut.attivo) return;
+  const p = PASSI[tut.i];
+  if (p.ok()){
+    if (tut.okDa < 0) tut.okDa = ora;
+    if (ora - tut.okDa >= p.tenere){
+      tut.i++; tut.okDa = -1; tut.t0 = ora;
+      if (tut.i >= PASSI.length){ fineTutorial(); return; }
+      mostraPasso();
+    }
+  } else tut.okDa = -1;
+  /* il fantasma del passo: sulla mano del visitatore se c'è, altrimenti sopra il riquadro della guida (come nel sito) */
+  const q = PASSI[tut.i], d = GUIDE[q.guida], g = d && guidaAl(d, ora - tut.t0);
+  if (!g) return;
+  let ancora, palmo, lato = null;
+  if (q.ruolo === 'tiene' && manoTiene()){ ancora = { x: vista.x * W, y: vista.y * H }; palmo = vista.palmo; lato = tiene.lato; }
+  else if (q.ruolo === 'sceglie' && manoSceglie()){ ancora = { x: sceglie.ax * W, y: sceglie.ay * H }; palmo = sceglie.palmo; lato = sceglie.lato; }
+  else { const box = $('tutorial').getBoundingClientRect(); palmo = Math.min(H * .09, 80); ancora = { x: W / 2, y: box.top - palmo * 1.5 }; }
+  /* al passo della ghiera il fantasma ruota avanti e indietro sul palmo, di ±30° */
+  disegnaGuida(g, ancora, palmo, lato, q.ruota ? Math.sin((ora - tut.t0) / 650) * .52 : 0);
+}
+$('tSalta').onclick = fineTutorial;
+$('toTutorial').onclick = avviaTutorial;
+
+/* ---- la scena dell'avvio: i tre gesti di questa pagina, uno dopo l'altro ----
+   Come la scena dell'entrata del sito: la mano registrata (mani-guida/) mostra il gesto, e
+   intorno i lavori, ridotti a contorni, fanno quello che faranno: compaiono con la mano,
+   scattano quando il polso ruota, quello davanti si apre col pizzico. La didascalia dice il gesto. */
+const entTela = $('entTela'), ectx = entTela.getContext('2d');
+const SCENA_MS = 3200, SCENA_CARTE = 6;
+let demoAccesa = false, demoScena = -1, demoAng = null;
+function accendiDemo(){ if (!demoAccesa){ demoAccesa = true; requestAnimationFrame(demo); } }
+function demo(ora){
+  if ($('start').hidden){ demoAccesa = false; demoScena = -1; return; }
+  requestAnimationFrame(demo);
+  const dpr = Math.min(2, devicePixelRatio || 1), w = entTela.clientWidth, h = entTela.clientHeight;
+  if (!w || !h) return;
+  if (entTela.width !== Math.round(w * dpr) || entTela.height !== Math.round(h * dpr)){ entTela.width = Math.round(w * dpr); entTela.height = Math.round(h * dpr); }
+  ectx.setTransform(dpr, 0, 0, dpr, 0, 0); ectx.clearRect(0, 0, w, h);
+  const t = DEC_REDUCE ? SCENA_MS * 1.5 : ora;          /* con meno movimento: fermo sul polso che ruota */
+  const n = Math.floor(t / SCENA_MS) % 3, k = (t % SCENA_MS) / SCENA_MS, giri = Math.floor(t / (SCENA_MS * 3));
+  if (n !== demoScena){ demoScena = n; $('entDida').textContent = T.demo[n]; }
+  /* l'anello: due scatti durante "ruota il polso"; col pizzico la carta davanti si apre */
+  const scatti = giri * 2 + (n === 1 ? Math.min(2, Math.floor(k * 3)) : n === 2 ? 2 : 0);
+  demoAng = demoAng === null ? scatti : demoAng + (scatti - demoAng) * .12;
+  const cx = w / 2, cy = h * .64, rx = Math.min(w * .36, h * .95), ry = h * .12, lato = h * .2;   /* l'anello sta sotto il palmo: la carta davanti non copre la mano */
+  const entra = n === 0 ? morbido(Math.min(1, k * 2.5)) : 1;                       /* le carte compaiono con la mano */
+  const apre = n === 2 ? morbido(Math.max(0, Math.min(1, (k - .35) * 3))) * (k > .9 ? (1 - k) * 10 : 1) : 0;
+  const pezzi = [];
+  for (let i = 0; i < SCENA_CARTE; i++){
+    const a = Math.PI / 2 + (i - demoAng) / SCENA_CARTE * Math.PI * 2, z = Math.sin(a);
+    pezzi.push({ x: cx + Math.cos(a) * rx, y: cy + z * ry, z, davanti: z > .95 });
+  }
+  const carta = q => {
+    const s = lato * (.62 + .2 * q.z) * entra * (q.davanti ? 1.25 + apre * .7 : 1);
+    if (s < 1) return;
+    ectx.globalAlpha = q.davanti ? 1 : .45 * (1 - apre * .6);
+    ectx.fillStyle = CARTA; ectx.strokeStyle = INCHIOSTRO; ectx.lineWidth = q.davanti ? 2 : 1;
+    ectx.beginPath(); ectx.rect(q.x - s / 2, q.y - s * PROPORZIONE / 2, s, s * PROPORZIONE); ectx.fill(); ectx.stroke();
+    ectx.globalAlpha = 1;
+  };
+  pezzi.filter(q => q.z <= 0).sort((a, b) => a.z - b.z).forEach(carta);            /* quelle dietro la mano */
+  const d = GUIDE[n === 2 ? 'pizzico' : 'aperta'], g = d && guidaAl(d, n === 2 ? k * SCENA_MS : 0);
+  if (g) disegnaGuida(g, { x: cx, y: h * .42 }, h * .2, null, n === 1 ? Math.sin(k * Math.PI * 2) * .52 : 0, ectx);
+  pezzi.filter(q => q.z > 0).sort((a, b) => a.z - b.z).forEach(carta);             /* quelle davanti */
+}
+
+/* ---- ?registra: registrare le mani guida ----
+   1 aperta · 2 pugno · 3 pizzico, poi R per iniziare e R per fermare.
+   La registrazione va al server locale, che la salva in mani-guida/<gesto>.json. */
+const reg = { on: false, gesto: 'aperta', t0: 0, f: [], esito: '' };
+function registraFotogramma(lista, lati, ora){
+  if (!reg.on || !lista.length) return;
+  reg.f.push({ t: Math.round(ora - reg.t0), mani: lista.map((lm, i) => ({
+    lato: lati[i] || null,
+    punti: lm.flatMap(p => [Math.round(p.x * 1e4), Math.round(p.y * 1e4), Math.round((p.z || 0) * 1e4)])
+  })) });
+  pannelloRegistra();
+}
+function pannelloRegistra(){
+  $('registraPannello').textContent = 'mani guida  (1 aperta · 2 pugno · 3 pizzico · R registra)\n'
+    + 'gesto: ' + reg.gesto + '\n' + (reg.on ? 'registrazione… ' + reg.f.length + ' fotogrammi' : 'ferma') + (reg.esito ? '\n' + reg.esito : '');
+}
+async function salvaRegistrazione(){
+  if (reg.f.length < 2){ reg.esito = 'troppo corta, non salvata'; pannelloRegistra(); return; }
+  const t0 = reg.f[0].t;
+  const dati = { formato: 'mani-guida/1', gesto: reg.gesto, registrato: new Date().toISOString(),
+    camera: { w: video.videoWidth, h: video.videoHeight }, scala: 1e4,
+    fotogrammi: reg.f.map(f => ({ t: f.t - t0, mani: f.mani })) };
+  try {
+    const r = await fetch('/__registra?gesto=' + reg.gesto, { method: 'POST', body: JSON.stringify(dati) });
+    reg.esito = r.ok ? 'salvata: mani-guida/' + reg.gesto + '.json (' + dati.fotogrammi.length + ' fotogrammi, ' + (dati.fotogrammi[dati.fotogrammi.length - 1].t / 1000).toFixed(1) + ' s)' : 'errore del server ' + r.status;
+    if (r.ok) GUIDE[reg.gesto] = dati;                  /* subito in prova nel tutorial */
+  } catch (e){ reg.esito = 'server non raggiungibile'; }
+  pannelloRegistra();
+}
+if (REGISTRA){
+  $('registraPannello').hidden = false; pannelloRegistra();
+  const GESTI_REG = { '1': 'aperta', '2': 'pugno', '3': 'pizzico' };
+  addEventListener('keydown', e => {
+    if (GESTI_REG[e.key] && !reg.on){ reg.gesto = GESTI_REG[e.key]; reg.esito = ''; pannelloRegistra(); }
+    if (e.key === 'r' || e.key === 'R'){
+      if (!reg.on){ Object.assign(reg, { on: true, t0: performance.now(), f: [], esito: '' }); pannelloRegistra(); }
+      else { reg.on = false; salvaRegistrazione(); }
+    }
+  });
+}
+
+/* ---- MISURA (?misura): i numeri della prova, un pacchetto al secondo ----
+   Fasi (tasti 1–4): 1 mano ferma · 2 mano lenta · 3 mano veloce · 4 scelta.
+   Gradi stimati per uno schermo a 96 dpi guardato da 60 cm (1 px ≈ 0.0253°). */
+const GRADI_PX = Math.atan(2.54 / 96 / 60) * 180 / Math.PI;
+const misura = {
+  inviato: 0, fase: '1 ferma', ultimoAng: null, ultimoFronte: null, sopraDa: -1,
+  f: null,
+  nuova(){ this.f = { t0: performance.now(), frame: 0, ris: 0, conMani: 0, dueMani: 0, lat: [], raw: [], disegnato: [], ritardo: [], gradi: 0, vFronte: [], fronte: [], retro: [], conAnello: 0, pugno: 0, sopra: 0, clic: 0, clicVuoti: 0, attese: [] }; },
+  risultato(lm, partito){
+    this.f.ris++;
+    if (lm && lm.length) this.f.conMani++;
+    if (lm && lm.length > 1) this.f.dueMani++;
+    if (partito) this.f.lat.push(performance.now() - partito);
+  },
+  mano(c){ this.f.raw.push({ x: c.x * W, y: c.y * H }); },
+  clic(i, ora){
+    this.f.clic++;
+    if (i < 0) this.f.clicVuoti++;
+    else if (this.sopraDa >= 0) this.f.attese.push(ora - this.sopraDa);
+  },
+  fotogramma(ora, anello){
+    const f = this.f; f.frame++;
+    if (sopra >= 0){ f.sopra++; if (this.sopraDa < 0) this.sopraDa = ora; } else this.sopraDa = -1;
+    if (anello){
+      f.conAnello++;
+      const r = { x: vista.x * W, y: vista.y * H }; f.disegnato.push(r);
+      const ultimo = f.raw[f.raw.length - 1];
+      if (ultimo) f.ritardo.push(Math.hypot(ultimo.x - r.x, ultimo.y - r.y));
+      if (this.ultimoAng !== null) f.gradi += Math.abs(angolo - this.ultimoAng) * 180 / Math.PI;
+      /* carta più vicina e più lontana: larghezza a schermo e velocità di quella davanti */
+      let av = 0, ind = 0;
+      carte.forEach((cc, i) => { if (cc.schermo.z > carte[av].schermo.z) av = i; if (cc.schermo.z < carte[ind].schermo.z) ind = i; });
+      const larg = cc => 2 * cc.schermo.r / 1.1;
+      if (tiene.pugno) f.pugno++;
+      f.fronte.push(larg(carte[av])); f.retro.push(larg(carte[ind]));
+      const pf = { i: av, x: carte[av].schermo.x * W, y: carte[av].schermo.y * H, t: ora };
+      if (this.ultimoFronte && this.ultimoFronte.i === av && ora > this.ultimoFronte.t)
+        f.vFronte.push(Math.hypot(pf.x - this.ultimoFronte.x, pf.y - this.ultimoFronte.y) / ((ora - this.ultimoFronte.t) / 1000));
+      this.ultimoFronte = pf;
+    } else this.ultimoFronte = null;
+    this.ultimoAng = angolo;
+    if (ora - f.t0 >= 1000) this.invia(ora);
+  },
+  invia(ora){
+    const f = this.f, s = (ora - f.t0) / 1000, dpr = Math.min(2, devicePixelRatio || 1);
+    const media = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+    const tondo = (v, d = 1) => v === null || !Number.isFinite(v) ? null : +v.toFixed(d);
+    /* tremolio: scarto tra un campione e il successivo (insensibile allo spostamento lento) */
+    const tremolio = p => { if (p.length < 3) return null; let q = 0; for (let i = 1; i < p.length; i++) q += (p[i].x - p[i - 1].x) ** 2 + (p[i].y - p[i - 1].y) ** 2; return Math.sqrt(q / (p.length - 1) / 2); };
+    const velocita = p => { if (p.length < 2) return null; let d = 0; for (let i = 1; i < p.length; i++) d += Math.hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y); return d / s; };
+    const fronte = media(f.fronte), retro = media(f.retro), vF = media(f.vFronte);
+    const dati = {
+      t: Date.now(), fase: this.fase, W, H, dpr,
+      fps: tondo(f.frame / s, 0),
+      rilevamentiS: tondo(f.ris / s, 0),
+      maniPct: f.ris ? tondo(f.conMani / f.ris * 100, 0) : null,
+      dueManiPct: f.ris ? tondo(f.dueMani / f.ris * 100, 0) : null,
+      latenzaMs: tondo(media(f.lat), 0), latenzaMaxMs: f.lat.length ? tondo(Math.max(...f.lat), 0) : null,
+      tremolioManoPx: tondo(tremolio(f.raw)), tremolioAnelloPx: tondo(tremolio(f.disegnato), 2),
+      velManoPxS: tondo(velocita(f.raw), 0), ritardoAnelloPx: tondo(media(f.ritardo)),
+      rotazioneGradiS: f.conAnello ? tondo(f.gradi / s, 0) : null,
+      vCartaFrontePxS: tondo(vF, 0), vCartaFronteGradiS: vF === null ? null : tondo(vF * GRADI_PX),
+      cartaFrontePx: tondo(fronte, 0), cartaRetroPx: tondo(retro, 0),
+      prospettiva: fronte && retro ? tondo(fronte / retro, 2) : null,
+      texelPerPixel: fronte ? tondo(TEX_W / (fronte * dpr), 2) : null,
+      pugnoPct: f.conAnello ? tondo(f.pugno / f.conAnello * 100, 0) : null,
+      bersaglioGradi: fronte ? tondo(fronte * GRADI_PX, 2) : null,
+      cursoreSopraPct: tondo(f.sopra / Math.max(1, f.frame) * 100, 0),
+      clic: f.clic, clicVuoti: f.clicVuoti, attesaSopraClicMs: tondo(media(f.attese), 0)
+    };
+    fetch('/__misure', { method: 'POST', body: JSON.stringify(dati), keepalive: true }).catch(() => {});
+    const pannello = $('misuraPannello');
+    pannello.textContent = 'fase ' + this.fase + '  (tasti 1–4)\n' + Object.entries(dati).filter(([k]) => !['t', 'fase', 'W', 'H', 'dpr'].includes(k)).map(([k, v]) => k + ' ' + v).join('\n');
+    this.nuova();
+  }
+};
+if (MISURA){
+  misura.nuova();
+  $('misuraPannello').hidden = false;
+  const FASI = { '1': '1 ferma', '2': '2 lenta', '3': '3 veloce', '4': '4 scelta' };
+  addEventListener('keydown', e => { if (FASI[e.key]) misura.fase = FASI[e.key]; });
+}
+
+/* ---- si parte ----
+   ?elenco (o #elenco) apre subito l'elenco: è il collegamento "elenco" della sezione lavori del sito */
+if (PARAMETRI.has('elenco') || location.hash === '#elenco') mostraElenco();
+else accendiDemo();
+</script>
+</body>
+</html>
