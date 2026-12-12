@@ -3413,6 +3413,7 @@ async function startScan(){
 
     scanning = true;
     scanStarting = false;
+    maniDiSessione(true);
     if (typeof entrataPronta === 'function') entrataPronta();
     const _st = document.getElementById('scanToggle');
     if (_st) _st.setAttribute('aria-pressed', 'true');
@@ -3482,10 +3483,22 @@ function stopScan(){
 const scanToggle = document.getElementById('scanToggle');
 if (scanToggle){
   scanToggle.addEventListener('click', () => {
-    if (scanning || scanStarting) stopScan();
+    if (scanning || scanStarting){ stopScan(); maniDiSessione(false); }   /* spente da chi visita: restano spente anche nelle altre pagine */
     else { startScan(); mostraLegenda(); }
   });
 }
+
+/* LE MANI DI SESSIONE: chi ha acceso le mani le ritrova accese quando cambia pagina.
+   Prima, passando da orbit (lavori-prototipo.html) o da un debrief al sito con i link del menu
+   (index.html#lavori…), l'entrata si saltava e la camera restava spenta: le mani non facevano
+   più nulla finché non si premeva la freccia in basso. Lo stesso segno lo legge e lo scrive
+   orbit. Vale per questa scheda del browser (sessionStorage) e solo se il permesso della camera
+   è già concesso: nessuna richiesta parte da sola. */
+const MANI_SESSIONE = 'et_mani_accese_v1';
+function maniDiSessione(accese){
+  try { if (accese) sessionStorage.setItem(MANI_SESSIONE, '1'); else sessionStorage.removeItem(MANI_SESSIONE); } catch (e){}
+}
+const maniEranoAccese = () => { try { return sessionStorage.getItem(MANI_SESSIONE) === '1'; } catch (e){ return false; } };
 
 /* ---- intro: "show your hands to the camera" ----
    La pagina d'ingresso: il nome, due righe e l'infografica dei gesti
@@ -3952,6 +3965,7 @@ function cerchio(c, x, y, pieno, colore){
 }
 /* la dimostrazione: tre scene da 4 s con le mani registrate, a tratto pieno */
 function disegnaScene(c, W, H, ms, colore){
+  ms = Math.max(0, ms);   /* mai negativo: SCENE[-1] non esiste */
   const n = Math.floor(ms / SCENA_MS) % SCENE.length, scena = SCENE[n];
   const loc = reduceMotion ? SCENA_MS * 0.4 : ms % SCENA_MS, k = loc / SCENA_MS;
   const d = FANTASMI[scena.gesto];
@@ -4038,10 +4052,15 @@ function cicloEntrata(now){
     if (entSopraCtx) entSopraCtx.clearRect(0, 0, entSopra.width, entSopra.height);
     return;
   }
+  /* il prossimo giro si chiede SUBITO: prima stava in fondo, e un solo errore in un
+     fotogramma fermava l'entrata per sempre (la barra "caricava" e non partiva più) */
+  requestAnimationFrame(cicloEntrata);
   const stile = getComputedStyle(document.documentElement);
   const colore = stile.getPropertyValue('--ink').trim() || '#0a0a0a';
   fantasmaCarta = stile.getPropertyValue('--paper').trim() || '#fff';
-  const dt = now - ent.t0, f = ent.fase;
+  /* l'ora del fotogramma (now) può essere di poco PRIMA di ent.t0, preso con performance.now()
+     quando cambia la fase: il tempo veniva negativo, SCENE[-1] non esiste e il ciclo moriva */
+  const dt = Math.max(0, now - ent.t0), f = ent.fase;
   const passi = PASSI_CAMERA(), n = passi.indexOf(f);
   scriviSe($ent('entPassoN'), n >= 0 ? t('entPasso').replace('{n}', n + 1).replace('{tot}', passi.length) : '');
   let dida = '', aiuto = '';
@@ -4126,7 +4145,6 @@ function cicloEntrata(now){
       }
     }
   }
-  requestAnimationFrame(cicloEntrata);
 }
 preparaInvito();
 faseEntrata('invito');
@@ -4257,6 +4275,22 @@ frame();
    Chi arriva da un link diretto (intro già chiusa) non riceve
    nessuna richiesta: la camera resta sulla freccia in basso.             */
 (async function avvioScan(){
+  /* le mani erano accese in un'altra pagina di questa visita (orbit, un debrief, prima di
+     ricaricare): si riaccendono subito, senza rifare l'entrata (vedi LE MANI DI SESSIONE) */
+  if (maniEranoAccese() && cameraPossibile()){
+    try{
+      const st = navigator.permissions && navigator.permissions.query ? await navigator.permissions.query({ name: 'camera' }) : null;
+      if (st && st.state === 'granted'){
+        if (!intro.classList.contains('hide')){
+          try { localStorage.setItem(ENTRATA_FATTA, '1'); } catch (e){}
+          handState.forEach(s => { s.pinchWas = true; });   /* si entra a mani "pulite", come in entra() */
+          dismissIntro();
+        }
+        startScan();
+        return;
+      }
+    }catch(err){ /* senza la domanda sul permesso si resta come prima */ }
+  }
   if (intro.classList.contains('hide')) return;
   if (!cameraPossibile()){ introSenzaCamera(); return; }
   try{

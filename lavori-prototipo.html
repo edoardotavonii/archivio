@@ -344,15 +344,11 @@ document.querySelectorAll('[data-t]').forEach(el => { el.textContent = T[el.data
 
 const PROGETTI = [
   /* testo = la riga del debrief (debrief.html, bozze da rileggere), nelle due lingue; il collegamento porta al debrief */
-  { nome: 'dentro la foto', tipo: T.progetto,    anno: '2026', src: '',
-    testo: { it: 'entrare in una fotografia: una sola immagine diventa uno spazio da attraversare.', en: 'step inside a photograph: a single picture becomes a space you can walk into.' }[LANG],
-    link: 'debrief.html?p=dentro-la-foto', linkTesto: T.debrief },
+  /* per ora solo forma (12/12: tolti dentro la foto e vortex). Il modello è ottimo_simp,
+     l'ottimizzazione topologica con la ghiera (forma_metodo/strada/manico_ottimo.glb, compresso con Draco) */
   { nome: 'forma',          tipo: T.progetto,    anno: '2026', src: '',
     testo: { it: 'un manico per coltello che cresce dalla scansione della mano che lo impugna.', en: 'a knife handle grown from a scan of the hand that holds it.' }[LANG],
-    link: 'debrief.html?p=forma', linkTesto: T.debrief, modello: 'modelli/forma_titanio.glb' },
-  { nome: 'vortex',         tipo: T.esperimento, anno: '2026', src: '',
-    testo: { it: 'le mie note disegnate come un vortice di Burgers: come le idee girano dalla raccolta al progetto.', en: 'my notes drawn as a Burgers vortex: how ideas spiral from capture to project.' }[LANG],
-    link: 'debrief.html?p=vortex', linkTesto: T.debrief },
+    link: 'debrief.html?p=forma', linkTesto: T.debrief, modello: 'modelli/forma_ottimo.glb' },
 ];
 /* la carta che diventa il progetto (valori ricorrenti nella ricerca, ricerca/trend-grafica-lavori.md) */
 const APRI_MS      = 1200;   /* apertura, power4.inOut */
@@ -360,12 +356,17 @@ const CHIUDI_MS    = 1000;   /* chiusura, più breve dell'apertura */
 const TESTO_DA     = .66;    /* il testo entra a 2/3 del movimento */
 const RITAGLIO     = 1.2;    /* nell'anello l'immagine è ingrandita del 20% dentro la carta; aperta torna a 1 */
 const GRANA        = .07;    /* grana della carta (materia dell'oggetto, si muove con lei); 0 = niente */
-const GIRI         = 2;      /* quante volte i progetti si ripetono sull'anello */
+const GIRI         = Math.max(2, Math.round(6 / PROGETTI.length));   /* quante volte i progetti si ripetono: l'anello resta di 6 carte come prima, anche con un lavoro solo */
 const ROTAZIONE    = 14;     /* gradi al secondo, solo quando nessuno tiene l'anello (era 50 e le carte non si leggevano) */
 /* LA GHIERA: con una mano sola, ruotare il polso fa avanzare l'anello a scatti, una carta alla volta,
    come una manopola. Oltre GHIERA_SOGLIA gradi dalla posa di partenza scatta una carta ogni
    GHIERA_MS; oltre GHIERA_VELOCE gradi, una ogni GHIERA_VELOCE_MS. Torni dritto e resta lì. */
 const GHIERA_SOGLIA = 18, GHIERA_VELOCE = 38, GHIERA_MS = 520, GHIERA_VELOCE_MS = 280;
+/* la posa di partenza non è quella con cui la mano entra (spesso storta): si prende dopo
+   GHIERA_ASSESTA ms di mano in vista, e di nuovo quando si riapre il pugno o si chiude un
+   progetto. Finché il polso sta entro GHIERA_CENTRO gradi, lo zero lo segue piano: la tua
+   posa "dritta" diventa lo zero, e tornandoci l'anello si ferma davvero. Col pugno è fermo. */
+const GHIERA_ASSESTA = 300, GHIERA_CENTRO = 10;
 const INCLINAZIONE = .3;     /* radianti: l'anello visto un po' dall'alto */
 const SEGUI_INCLINAZIONE = 0;   /* quanto l'anello si inclina con la mano (0 = resta orizzontale; era .6 e lo rendeva storto) */
 const RAGGIO       = 2.2;    /* raggio dell'anello, in lunghezze del palmo */
@@ -764,7 +765,8 @@ let indice = 0, scelta = -1, sopra = -1;
 let segmenter = null;
 const filtri = { x: new UnEuro(), y: new UnEuro(), palmo: new UnEuro(1, 2), sen: new UnEuro(1, 2), cos: new UnEuro(1, 2), cx: new UnEuro(1.6, 6), cy: new UnEuro(1.6, 6) };
 const tiene = { x: .5, y: .5, palmo: 0, sen: 0, cos: 1, px: .5, py: .5, pugno: false, pizzico: false, clic: false, lato: null, vistaA: -1e9 };   /* già filtrata; px/py = palmo grezzo */
-const ghiera = { zero: null, ultimo: 0, passi: 0 };   /* la posa del polso da cui si misura, l'ultimo scatto, quanti scatti in tutto */
+const ghiera = { zero: null, attesa: 0, candidato: 0, ultimo: 0, passi: 0 };   /* la posa del polso da cui si misura, da quando la si aspetta (e quale), l'ultimo scatto, quanti scatti in tutto */
+let dueManiA = -1e9;                                  /* l'ultima volta che si sono viste due mani */
 const sceglie = { x: .5, y: .5, px: .5, py: .5, ax: .5, ay: .5, palmo: 0, pizzico: false, clic: false, lato: null, vistaA: -1e9 };   /* il cursore; ax/ay = centro del palmo */
 let maniViste = [];
 
@@ -943,6 +945,7 @@ async function avvia(){
     if (mio !== tentativo) return;
   }
   const prima = !avviato;
+  if (!senzaMani && !PROVA) maniDiSessione(true);
   mostraCamera(); etichetta(); adatta();
   if (prima){ avviato = true; requestAnimationFrame(disegna); }
   $('status').textContent = PROVA ? TESTO_PROVA : (senzaMani || !mani) ? T.noMani : '';
@@ -953,7 +956,19 @@ async function avvia(){
   }
 }
 $('go').onclick = avvia;
-$('skip').onclick = $('skip2').onclick = $('toList').onclick = () => mostraElenco();
+/* scegliere l'elenco spegne le mani anche per le altre pagine (vedi LE MANI DI SESSIONE in index.html) */
+$('skip').onclick = $('skip2').onclick = $('toList').onclick = () => { maniDiSessione(false); mostraElenco(); };
+/* LE MANI DI SESSIONE (lo stesso segno di index.html): chi arriva dal sito con le mani accese le
+   ritrova accese qui, senza dover cliccare "accendi la camera" (con le mani non si poteva) */
+const MANI_SESSIONE = 'et_mani_accese_v1';
+function maniDiSessione(accese){
+  try { if (accese) sessionStorage.setItem(MANI_SESSIONE, '1'); else sessionStorage.removeItem(MANI_SESSIONE); } catch (e){}
+}
+async function riaccendiSeErano(){
+  let erano = false; try { erano = sessionStorage.getItem(MANI_SESSIONE) === '1'; } catch (e){}
+  if (!erano || PROVA || !window.isSecureContext || !navigator.mediaDevices || !navigator.permissions || !navigator.permissions.query) return false;
+  try { return (await navigator.permissions.query({ name: 'camera' })).state === 'granted'; } catch (e){ return false; }
+}
 $('toCam').onclick = avvia;
 
 /* ---- maschera della persona (canale verde) ---- */
@@ -999,21 +1014,28 @@ function leggiMani(lista, ora, lati = []){
   const recenteT = ora - tiene.vistaA < TOLLERANZA, recenteS = ora - sceglie.vistaA < TOLLERANZA;
   const daT = c => Math.hypot(c.x - tiene.px, c.y - tiene.py), daS = c => Math.hypot(c.x - sceglie.px, c.y - sceglie.py);
   let t = 0, s = -1;
+  if (lista.length > 1) dueManiA = ora;
   if (lista.length > 1){
     if (recenteT && recenteS) t = daT(centri[0]) + daS(centri[1]) <= daT(centri[1]) + daS(centri[0]) ? 0 : 1;
     else if (recenteT) t = daT(centri[0]) <= daT(centri[1]) ? 0 : 1;
     else if (recenteS) t = daS(centri[0]) <= daS(centri[1]) ? 1 : 0;
     else t = centri[0].x < centri[1].x ? 0 : 1;
     s = 1 - t;
-  } else if (recenteT && recenteS && daS(centri[0]) < daT(centri[0])){
-    t = -1; s = 0;                                      /* è rimasta solo quella che sceglie */
+  } else if (recenteT && recenteS && ora - dueManiA < TOLLERANZA && daS(centri[0]) < daT(centri[0])){
+    /* è rimasta solo quella che sceglie. Solo se un attimo fa le mani erano due davvero:
+       a progetto aperto la mano sola fa anche da cursore, e senza questo controllo, chiuso il
+       progetto, veniva presa per "quella che sceglie" e l'anello spariva per un attimo */
+    t = -1; s = 0;
   }
   if (s >= 0){ sceglie.px = centri[s].x; sceglie.py = centri[s].y; latoStabile(sceglie, lati[s], recenteS); }
   if (t < 0){ aggiornaCursore(lista[s], ora); return; }
   tiene.px = centri[t].x; tiene.py = centri[t].y; latoStabile(tiene, lati[t], recenteT);
   if (MISURA) misura.mano(centri[t]);
   const lm = lista[t];
-  if (ora - tiene.vistaA > TOLLERANZA) ['x', 'y', 'palmo', 'sen', 'cos'].forEach(k => filtri[k].azzera());
+  if (ora - tiene.vistaA > TOLLERANZA){
+    ['x', 'y', 'palmo', 'sen', 'cos'].forEach(k => filtri[k].azzera());
+    tiene.disarmato = true;                             /* torna in vista: per pizzicare prima si apre la mano */
+  }
   const polso = aSchermo(lm[0]), medio = aSchermo(lm[9]);
   const ang = Math.atan2((medio.x - polso.x) * W, -(medio.y - polso.y) * H);   /* 0 = dita in su */
   tiene.x = filtri.x.filtra(centri[t].x, ora);
@@ -1028,7 +1050,13 @@ function leggiMani(lista, ora, lati = []){
   /* la mano che tiene sceglie anche: il pizzico apre la carta davanti (stessa soglia del cursore) */
   const pollice = aSchermo(lm[4]), indiceP = aSchermo(lm[8]);
   const rapporto = Math.hypot((pollice.x - indiceP.x) * W, (pollice.y - indiceP.y) * H) / (palmoPx(lm) || 1e-3);
-  const pz = !tiene.pugno && (tiene.pizzico ? rapporto < PIZZICO * 1.5 : rapporto < PIZZICO);
+  let pz = tiene.pizzico ? rapporto < PIZZICO * 1.5 : rapporto < PIZZICO;
+  /* riaprendo il pugno, pollice e indice passano vicini e sembrava un pizzico: si apriva un
+     lavoro da solo. Dopo il pugno (o al ritorno della mano) il pizzico vale solo quando le
+     dita si sono prima aperte del tutto. */
+  if (tiene.pugno) tiene.disarmato = true;
+  else if (tiene.disarmato && rapporto > PIZZICO * 1.5) tiene.disarmato = false;
+  if (tiene.disarmato) pz = false;
   if (pz && !tiene.pizzico) tiene.clic = true;
   tiene.pizzico = pz;
 
@@ -1099,7 +1127,7 @@ const pos = new THREE.Vector3(), bordo = new THREE.Vector3();
 function disegna(ora){
   requestAnimationFrame(disegna);
   if (stage.hidden || video.readyState < 2) return;
-  const dt = Math.min(.05, (ora - ultimoT) / 1000); ultimoT = ora;
+  const dt = Math.max(0, Math.min(.05, (ora - ultimoT) / 1000)); ultimoT = ora;   /* il primo fotogramma può avere un orario di poco precedente */
   if (PROVA) manoFinta(ora);
   const va = video.videoWidth / video.videoHeight;
   if (va !== vaPrima){ vaPrima = va; adatta(); }
@@ -1149,20 +1177,36 @@ function disegna(ora){
 
   /* LA GHIERA: con la mano in vista c'è sempre una carta davanti (la scelta); ruotare il polso
      fa scattare alla successiva o alla precedente. Senza mani l'anello gira piano da solo. */
-  if (c && morph.i < 0){
+  if (c && morph.i < 0 && !tiene.pugno){
     if (scelta < 0) scegli(cartaDavanti());
     const a = Math.atan2(tiene.sen, tiene.cos);
-    if (ghiera.zero === null) ghiera.zero = a;
-    const gradi = THREE.MathUtils.radToDeg(Math.atan2(Math.sin(a - ghiera.zero), Math.cos(a - ghiera.zero)));
-    if (Math.abs(gradi) > GHIERA_SOGLIA){
-      const ogni = Math.abs(gradi) > GHIERA_VELOCE ? GHIERA_VELOCE_MS : GHIERA_MS;
-      if (ora - ghiera.ultimo > ogni){
-        ghiera.ultimo = ora; ghiera.passi++;
-        scegli((scelta + (gradi > 0 ? 1 : -1) + CARTE) % CARTE);
+    if (ghiera.zero === null){
+      /* si aspetta che la mano sia aperta (dopo il pugno le dita passano per pose intermedie)
+         e ferma per GHIERA_ASSESTA ms entro 5 gradi: poi la sua posa diventa lo zero */
+      const scostata = ghiera.attesa && Math.abs(Math.atan2(Math.sin(a - ghiera.candidato), Math.cos(a - ghiera.candidato))) > THREE.MathUtils.degToRad(5);
+      if (!ghiera.attesa || scostata || tiene.disarmato){ ghiera.attesa = ora; ghiera.candidato = a; }
+      else if (ora - ghiera.attesa >= GHIERA_ASSESTA){ ghiera.zero = a; ghiera.attesa = 0; ghiera.ultimo = 0; }
+    } else {
+      const scarto = Math.atan2(Math.sin(a - ghiera.zero), Math.cos(a - ghiera.zero));
+      const gradi = THREE.MathUtils.radToDeg(scarto);
+      if (Math.abs(gradi) > GHIERA_SOGLIA){
+        const ogni = Math.abs(gradi) > GHIERA_VELOCE ? GHIERA_VELOCE_MS : GHIERA_MS;
+        if (ora - ghiera.ultimo > ogni){
+          ghiera.ultimo = ora; ghiera.passi++;
+          scegli((scelta + (gradi > 0 ? 1 : -1) + CARTE) % CARTE);
+        }
+      } else {
+        ghiera.ultimo = 0;                               /* tornato dritto: il prossimo giro scatta subito */
+        if (Math.abs(gradi) < GHIERA_CENTRO) ghiera.zero += scarto * (1 - Math.pow(.3, dt));   /* lo zero segue la tua posa dritta */
       }
-    } else ghiera.ultimo = 0;                            /* tornato dritto: il prossimo giro scatta subito */
-  } else if (!c){
-    ghiera.zero = null;
+    }
+  } else if (c){
+    /* pugno chiuso o progetto aperto: l'anello sta fermo sulla carta davanti, e riaprendo la
+       mano (o chiuso il progetto) lo zero si riprende dalla posa nuova, non da quella di prima */
+    if (scelta < 0 && morph.i < 0) scegli(cartaDavanti());
+    ghiera.zero = null; ghiera.attesa = 0; ghiera.ultimo = 0;
+  } else {
+    ghiera.zero = null; ghiera.attesa = 0;
     if (scelta >= 0 && morph.i < 0 && presenza < .05) scegli(-1);   /* mano via da un po': riparte il giro lento */
   }
   /* il pizzico della mano che tiene: apre la carta davanti (a progetto aperto vale il cursore, sotto) */
@@ -1605,7 +1649,10 @@ if (MISURA){
 /* ---- si parte ----
    ?elenco (o #elenco) apre subito l'elenco: è il collegamento "elenco" della sezione lavori del sito */
 if (PARAMETRI.has('elenco') || location.hash === '#elenco') mostraElenco();
-else accendiDemo();
+else {
+  accendiDemo();
+  riaccendiSeErano().then(si => { if (si && !$('start').hidden) avvia(); });
+}
 </script>
 </body>
 </html>

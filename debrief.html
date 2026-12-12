@@ -161,54 +161,20 @@ const T = ETICHETTE[LANG];
 
 /* ---- i debrief (BOZZE da rileggere: fatti presi dalle note di progetto) ---- */
 const DEBRIEF = {
-  'dentro-la-foto': {
-    no: 1, nome: 'dentro la foto', tipo: 'progetto', anno: '2026', src: '',
-    azioni: [{ link: 'https://dentro-la-foto.edoardotavoni.workers.dev', it: "entra nell'installazione", en: 'enter the installation' }],
-    archivio: [],
-    it: {
-      stato: 'in corso — titolo provvisorio',
-      riga: 'entrare in una fotografia: una sola immagine diventa uno spazio da attraversare.',
-      domanda: 'cosa succede a un ricordo quando una foto piatta diventa un luogo in cui stare?',
-      decisioni: [
-        { scelto: 'gaussian splat generati da una sola foto (ML Sharp)',
-          invece: 'invece della fotogrammetria, che richiede molte foto della stessa scena.' },
-        { scelto: 'tutto online: le scene si generano nel cloud e arrivano dal web',
-          invece: "invece di elaborarle su un computer locale, così l'opera non dipende da una macchina." },
-        { scelto: 'un’esperienza aperta: un archivio curato più le foto dei visitatori, moderate da una regia',
-          invece: "invece di un codice d'accesso, che teneva fuori le persone." },
-      ],
-      metodo: "pensata come installazione per visori, trattata come un padiglione per la Biennale Architettura. Costruita con Cloudflare Workers e Replicate; il codice l'ho scritto con Claude, direzione e scelte sono mie.",
-      prossimo: 'una scena da attraversare nel browser, senza visore.',
-    },
-    en: {
-      stato: 'in progress — working title',
-      riga: 'step inside a photograph: a single picture becomes a space you can walk into.',
-      domanda: 'what happens to a memory when a flat photo becomes a place you can stand in?',
-      decisioni: [
-        { scelto: 'gaussian splats generated from a single photo (ML Sharp)',
-          invece: 'instead of photogrammetry, which needs many photos of the same scene.' },
-        { scelto: 'everything online: the scenes are generated in the cloud and served from the web',
-          invece: 'instead of processing on a local computer, so the work does not depend on one machine.' },
-        { scelto: 'an open experience: a curated archive plus visitors’ photos moderated by a director',
-          invece: 'instead of an access code, which kept people out.' },
-      ],
-      metodo: 'designed as an installation for headsets, approached like a pavilion for the Architecture Biennale. Built with Cloudflare Workers and Replicate; code written with Claude, direction and choices mine.',
-      prossimo: 'a scene you can walk through in the browser, without a headset.',
-    },
-  },
   'forma': {
-    no: 2, nome: 'forma', tipo: 'progetto', anno: '2026',
-    modello: 'modelli/forma_titanio.glb',
-    /* il palco: due versioni (le due scene di forma_combinata.blend, senza lama) e i punti di dettaglio.
+    no: 1, nome: 'forma', tipo: 'progetto', anno: '2026',
+    modello: 'modelli/forma_ottimo.glb',
+    /* il palco: il modello giusto, ottimo_simp con la ghiera (forma_metodo/strada/manico_ottimo.glb,
+       compresso con Draco), e i punti di dettaglio. Le versioni titanio e cucina (struttura_combinata)
+       erano il modello sbagliato: tolte il 12/12, e con loro i punti pellicola e codolo, che qui non ci sono.
        Posizioni in metri nelle coordinate del modello (x lungo il manico, y in su, z verso chi guarda).
-       Dati del titanio da dati/combinata/verifica.json; ghiera e codolo dalla pagina di Forma. */
+       DA RIVEDERE: i numeri del punto "struttura" vengono dalle verifiche del modello vecchio. */
     palco: {
       frase: { it: 'forma è pensato per leggere la mano e costruire il manico intorno a lei.', en: 'forma is designed to read the hand and build the handle around it.' },
       aiuto: { it: 'trascina per girarlo. tocca un punto per avvicinarti.', en: 'drag to turn it. tap a point to get closer.' },
       intero: { it: 'vista intera', en: 'full view' },
       versioni: [
-        { file: 'modelli/forma_titanio.glb', it: 'personale', en: 'personal' },
-        { file: 'modelli/forma_titanio_cucina.glb', it: 'cucina', en: 'kitchen', mostra: 'pellicola' },
+        { file: 'modelli/forma_ottimo.glb', it: 'personale', en: 'personal' },
       ],
       punti: [
         { id: 'ghiera', pos: '-0.006m 0.0105m 0m', normale: '0 1 0',
@@ -217,12 +183,6 @@ const DEBRIEF = {
         { id: 'struttura', pos: '0.06m 0.0135m 0m', normale: '0 1 0',
           it: ['struttura', "titanio Ti-6Al-4V, circa 81 g. materiale solo dove la mano spinge: sotto la presa cede 0,025 mm, con una tensione di 5,6 MPa contro uno snervamento di circa 880 MPa.", 'simulazione agli elementi finiti'],
           en: ['structure', 'titanium Ti-6Al-4V, about 81 g. material only where the hand pushes: under the grip it gives 0.025 mm, at 5.6 MPa against a yield strength of about 880 MPa.', 'finite element simulation'] },
-        { id: 'pellicola', pos: '0.095m 0.014m 0m', normale: '0 1 0', solo: 'pellicola',
-          it: ['pellicola', "tubo termoretraibile trasparente, ristretto a circa 120 °C. chiude la struttura: lo sporco non entra tra i rami."],
-          en: ['film', 'transparent heat-shrink tube, shrunk at about 120 °C. it closes the structure: dirt cannot get between the branches.'] },
-        { id: 'codolo', pos: '0.121m 0m 0.012m', normale: '0 0 1',
-          it: ['codolo', "codolo passante: la lama resta, il manico si sfila e si cambia quando cambia la mano."],
-          en: ['tang', 'through tang: the blade stays, the handle slides off and changes when the hand changes.'] },
       ],
     },
     azioni: [],
@@ -256,41 +216,6 @@ const DEBRIEF = {
       ],
       metodo: 'hand scan → point cloud → branching growth and topology optimisation in Blender → finite-element checks on five load cases (cut, grip, side load, torsion, tang). I set the brief, the constraints and every choice; scripts were written with Claude.',
       prossimo: 'pass the load checks, freeze the geometry, print the first prototype.',
-    },
-  },
-  'vortex': {
-    no: 3, nome: 'vortex', tipo: 'esperimento', anno: '2026', src: '',
-    azioni: [],
-    archivio: [],
-    it: {
-      stato: 'esperimento',
-      riga: 'le mie note disegnate come un vortice di Burgers: come le idee girano dalla raccolta al progetto.',
-      domanda: 'una base di conoscenza può mostrare come maturano le idee, non solo come si collegano?',
-      decisioni: [
-        { scelto: "un vortice di Burgers, una soluzione esatta della fluidodinamica: distanza dall'asse = quanto un'idea è cresciuta, altezza = quando è nata, angolo = la sua cartella",
-          invece: 'invece di un nodo torico (difficile da leggere), di un campo fluido (un mare, non una forma) e di una treccia di mappe (scartata).' },
-        { scelto: "una forma leggibile generata da un'equazione",
-          invece: 'invece del grafo di rete predefinito, dove ogni nota sembra uguale.' },
-        { scelto: 'una versione pubblica filtrata: solo forma, date e collegamenti',
-          invece: 'invece di esporre le note private.' },
-      ],
-      metodo: "un plugin di Obsidian. Equazione, mappatura e cosa scartare li ho scelti io; il codice l'ho scritto con Claude. Lezione tenuta: chiedere un'immagine di riferimento prima di interpretare una formula.",
-      prossimo: 'una versione web del vortice per questo sito.',
-    },
-    en: {
-      stato: 'experiment',
-      riga: 'my notes drawn as a Burgers vortex: how ideas spiral from capture to project.',
-      domanda: 'can a knowledge base show how ideas mature, not just how they connect?',
-      decisioni: [
-        { scelto: 'a Burgers vortex, an exact solution of fluid dynamics: distance from the axis = how far an idea has grown, height = when it was born, angle = its folder',
-          invece: 'instead of a torus knot (hard to read), a fluid field (a sea, not a form) and a braid of maps (rejected).' },
-        { scelto: 'one readable form generated by an equation',
-          invece: 'instead of the default network graph, where every note looks the same.' },
-        { scelto: 'a filtered public version: only form, dates and links',
-          invece: 'instead of exposing the private notes.' },
-      ],
-      metodo: 'an Obsidian plugin. I chose the equation, the mapping and what to discard; the code was written with Claude. Lesson kept: ask for a reference image before interpreting a formula.',
-      prossimo: 'a web version of the vortex for this site.',
     },
   },
 };
@@ -352,7 +277,7 @@ $('vista').textContent = T.vista;
 /* ---- il modello di Forma, come nella pagina fatta in Cowork (forma_nuvola/pagina) ----
    Solo il modello: model-viewer con le stesse impostazioni (luce neutra, ombra morbida,
    esposizione 1,1, campo visivo 26°), si gira trascinando, niente zoom né comandi.
-   Il .glb è il manico in titanio (forma_combinata.blend, scena struttura) con ghiera e codolo, senza lama. */
+   Il .glb è ottimo_simp con la ghiera (modelli/forma_ottimo.glb). */
 const media = $('media');
 if (d.palco){
   /* ---- il palco: come la sezione "palco" della pagina di Forma ----
@@ -400,6 +325,7 @@ if (d.palco){
     intero.classList.add('visibile');
   }));
   intero.addEventListener('click', vistaIntera);
+  if (P.versioni.length < 2) interruttore.style.display = 'none';   /* una versione sola: niente interruttore (il CSS gli dà display:flex, hidden non basta) */
   P.versioni.forEach((v, i) => {
     const b = document.createElement('button'); b.type = 'button'; b.textContent = v[LANG]; if (i === 0) b.className = 'attivo';
     b.addEventListener('click', () => {
