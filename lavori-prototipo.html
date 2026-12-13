@@ -41,8 +41,8 @@
        - colori, carattere, pesi, tutto minuscolo; la stessa testata in ogni schermata
        - l'avvio come l'entrata del sito: invito con due tasti uguali, la camera
          si chiede dal tasto, barra con l'avanzamento vero, l'elenco sempre lì
-       - la guida dei gesti è lo stesso riquadro (.guida-gesti) con la mano
-         fantasma tratteggiata sulla mano di chi guarda; "come" la riapre
+       - la guida dei gesti è lo stesso riquadro (.guida-gesti), solo testo:
+         la mano fantasma sulla camera è tolta (13/12, si buggava); "come" la riapre
        - il cursore è quello del sito (.hand-cursor); fermo su un tasto vale un
          clic ("tieni fermo", SOSTA_TASTI)
        - le parole dei gesti: muovi, pizzica, tieni fermo; in più, solo qui,
@@ -344,11 +344,17 @@ document.querySelectorAll('[data-t]').forEach(el => { el.textContent = T[el.data
 
 const PROGETTI = [
   /* testo = la riga del debrief (debrief.html, bozze da rileggere), nelle due lingue; il collegamento porta al debrief */
-  /* per ora solo forma (12/12: tolti dentro la foto e vortex). Il modello è ottimo_simp,
+  /* forma e alkova (12/12: tolti dentro la foto e vortex). Il modello di forma è ottimo_simp,
      l'ottimizzazione topologica con la ghiera (forma_metodo/strada/manico_ottimo.glb, compresso con Draco) */
   { nome: 'forma',          tipo: T.progetto,    anno: '2026', src: '',
     testo: { it: 'un manico per coltello che cresce dalla scansione della mano che lo impugna.', en: 'a knife handle grown from a scan of the hand that holds it.' }[LANG],
     link: 'debrief.html?p=forma', linkTesto: T.debrief, modello: 'modelli/forma_ottimo.glb' },
+  /* alkova (13/12): il nodo in primo piano della vista 1 delle still (sfera 18 sedi, 9 bracci con manicotto
+     e riduzione, 8 viti M8 con rondella), senza tubi; decimato e unito in due mesh per non pesare
+     (04_Alkova_studio/still_dettaglio/alkova_still_dettaglio.blend → modelli/alkova_nodo.glb, Draco) */
+  { nome: 'alkova',         tipo: T.progetto,    anno: '2026', src: '',
+    testo: { it: 'questo arriva presto, stay tuned! (:', en: 'coming soon, stay tuned! (:' }[LANG],
+    link: 'debrief.html?p=alkova', linkTesto: T.debrief, modello: 'modelli/alkova_nodo.glb' },
 ];
 /* la carta che diventa il progetto (valori ricorrenti nella ricerca, ricerca/trend-grafica-lavori.md) */
 const APRI_MS      = 1200;   /* apertura, power4.inOut */
@@ -548,7 +554,9 @@ const SCIE = {
   no:    null
 };
 const NOMI_SCIA = Object.keys(SCIE);
-let scia = PARAMETRI.get('scia') in SCIE ? PARAMETRI.get('scia') : 'corta';
+/* 13/12, Edoardo: niente scia di base. L'eco raddoppiava i modelli a ogni scatto della ghiera
+   (tremolio) e li sfocava; si prova ancora con ?scia=… o il tasto S */
+let scia = PARAMETRI.get('scia') in SCIE ? PARAMETRI.get('scia') : 'no';
 const rtOra = new THREE.WebGLRenderTarget(1, 1, { samples: 4 });
 let rtEco = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
 let rtUscita = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
@@ -722,7 +730,9 @@ function aggiornaModelli(dt, girante){
   carte.forEach((cc, i) => {
     if (!cc.modello) return;
     const m = cc.modello, op = cc.carta.material.uniforms.opacita.value;
-    m.materiali.forEach(mt => { mt.transparent = op < .999; mt.opacity = op; mt.depthWrite = op > .5; });
+    /* trasparenti solo mentre compaiono o svaniscono; la profondità resta scritta, così i pezzi
+       dietro non trapelano da quelli davanti */
+    m.materiali.forEach(mt => { mt.transparent = op < .999; mt.opacity = op; mt.depthWrite = op > .05; });
     if (i === morph.i && morph.e > .99 && girante){
       let mira = girante.dx * Math.PI;                  /* destra/sinistra = un giro, su/giù = inclinazione */
       mira += Math.round((m.yaw - mira) / (Math.PI * 2)) * Math.PI * 2;
@@ -1184,7 +1194,10 @@ function disegna(ora){
       /* si aspetta che la mano sia aperta (dopo il pugno le dita passano per pose intermedie)
          e ferma per GHIERA_ASSESTA ms entro 5 gradi: poi la sua posa diventa lo zero */
       const scostata = ghiera.attesa && Math.abs(Math.atan2(Math.sin(a - ghiera.candidato), Math.cos(a - ghiera.candidato))) > THREE.MathUtils.degToRad(5);
-      if (!ghiera.attesa || scostata || tiene.disarmato){ ghiera.attesa = ora; ghiera.candidato = a; }
+      /* 13/12: prima aspettava anche che pollice e indice si aprissero del tutto (tiene.disarmato, che
+         serve al pizzico): con la mano tenuta come una manopola, pollice vicino all'indice, non
+         succedeva mai e l'anello restava bloccato. Il pugno lo esclude già il ramo sopra (!tiene.pugno). */
+      if (!ghiera.attesa || scostata){ ghiera.attesa = ora; ghiera.candidato = a; }
       else if (ora - ghiera.attesa >= GHIERA_ASSESTA){ ghiera.zero = a; ghiera.attesa = 0; ghiera.ultimo = 0; }
     } else {
       const scarto = Math.atan2(Math.sin(a - ghiera.zero), Math.cos(a - ghiera.zero));
@@ -1197,7 +1210,9 @@ function disegna(ora){
         }
       } else {
         ghiera.ultimo = 0;                               /* tornato dritto: il prossimo giro scatta subito */
-        if (Math.abs(gradi) < GHIERA_CENTRO) ghiera.zero += scarto * (1 - Math.pow(.3, dt));   /* lo zero segue la tua posa dritta */
+        /* lo zero segue la tua posa dritta, ma piano: con .3 inseguiva il polso a ~12°/s e una rotazione
+           lenta non arrivava mai alla soglia (anello fermo). Con .8 insegue a ~2°/s */
+        if (Math.abs(gradi) < GHIERA_CENTRO) ghiera.zero += scarto * (1 - Math.pow(.8, dt));
       }
     }
   } else if (c){
@@ -1304,8 +1319,12 @@ function disegna(ora){
     cc.perno.getWorldPosition(pos);
     const fuori = Math.atan2(pos.x - radice.position.x, pos.z);
     cc.carta.rotation.y = fuori * (1 - VERSO_CAMERA);
-    const spenta = scelta >= 0 && i !== scelta;
-    cc.carta.material.uniforms.opacita.value = (spenta ? .35 : .9 + .1 * Math.max(0, pos.z / Rz)) * presenza * (1 - morph.e);
+    /* le carte non scelte si spengono, ma sfumando (prima saltavano da 1 a .35 a ogni scatto: tremolio).
+       I modelli 3D no: restano pieni e nitidi, mezzi trasparenti mostravano i pezzi interni */
+    const spenta = scelta >= 0 && i !== scelta && !cc.modello;
+    const luce = spenta ? .35 : .9 + .1 * Math.max(0, pos.z / Rz);
+    cc.luce = cc.luce === undefined ? luce : cc.luce + (luce - cc.luce) * (1 - Math.pow(.002, dt));
+    cc.carta.material.uniforms.opacita.value = (cc.modello ? 1 : cc.luce) * presenza * (1 - morph.e);
     cc.carta.material.uniforms.scala.value = RITAGLIO;
   });
 
@@ -1466,15 +1485,8 @@ function aggiornaTutorial(ora){
       mostraPasso();
     }
   } else tut.okDa = -1;
-  /* il fantasma del passo: sulla mano del visitatore se c'è, altrimenti sopra il riquadro della guida (come nel sito) */
-  const q = PASSI[tut.i], d = GUIDE[q.guida], g = d && guidaAl(d, ora - tut.t0);
-  if (!g) return;
-  let ancora, palmo, lato = null;
-  if (q.ruolo === 'tiene' && manoTiene()){ ancora = { x: vista.x * W, y: vista.y * H }; palmo = vista.palmo; lato = tiene.lato; }
-  else if (q.ruolo === 'sceglie' && manoSceglie()){ ancora = { x: sceglie.ax * W, y: sceglie.ay * H }; palmo = sceglie.palmo; lato = sceglie.lato; }
-  else { const box = $('tutorial').getBoundingClientRect(); palmo = Math.min(H * .09, 80); ancora = { x: W / 2, y: box.top - palmo * 1.5 }; }
-  /* al passo della ghiera il fantasma ruota avanti e indietro sul palmo, di ±30° */
-  disegnaGuida(g, ancora, palmo, lato, q.ruota ? Math.sin((ora - tut.t0) / 650) * .52 : 0);
+  /* 13/12, Edoardo: niente più mano fantasma sulla camera (si buggava). La guida resta a testo;
+     le mani registrate si vedono solo nella scena dell'avvio, prima della camera. */
 }
 $('tSalta').onclick = fineTutorial;
 $('toTutorial').onclick = avviaTutorial;

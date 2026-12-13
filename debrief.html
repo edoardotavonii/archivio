@@ -84,6 +84,9 @@ main{max-width:1100px;margin:0 auto;padding:6.5rem 1.5rem 6rem;display:grid;grid
 body.con-palco .media{display:none}
 body.con-palco main{grid-template-columns:minmax(0,1fr);max-width:760px;padding-top:3rem}
 @media (max-width:820px){ .palco .frase{left:16px;right:16px} .palco .aiuto{display:none} }
+/* un lavoro che arriva presto (alkova): solo il nome e la scritta, niente immagine né righe */
+body.presto .media,body.presto dl{display:none}
+body.presto main{grid-template-columns:minmax(0,1fr);max-width:760px;padding-top:3rem}
 
 /* la scheda: le stesse righe della scheda progetto del sito */
 .scheda{display:flex;flex-direction:column;gap:.9rem;border-top:1px solid var(--ink);padding-top:.8rem}
@@ -161,6 +164,12 @@ const T = ETICHETTE[LANG];
 
 /* ---- i debrief (BOZZE da rileggere: fatti presi dalle note di progetto) ---- */
 const DEBRIEF = {
+  /* alkova (13/12): per ora solo la scritta, parole di Edoardo; il modello sta nell'anello */
+  'alkova': {
+    no: 2, nome: 'alkova', tipo: 'progetto', anno: '2026', presto: true,
+    it: { riga: 'questo arriva presto, stay tuned! (:' },
+    en: { riga: 'coming soon, stay tuned! (:' },
+  },
   'forma': {
     no: 1, nome: 'forma', tipo: 'progetto', anno: '2026',
     modello: 'modelli/forma_ottimo.glb',
@@ -260,6 +269,8 @@ function riga(etichetta, ...contenuto){
   r.append(dt, dd); $('righe').append(r);
 }
 const span = (testo, classe) => { const s = document.createElement('span'); s.textContent = testo; if (classe) s.className = classe; return s; };
+if (d.presto) document.body.classList.add('presto');   /* arriva presto: la scheda si ferma alla scritta */
+else {
 riga(T.stato, testi.stato);
 riga(T.domanda, testi.domanda);
 testi.decisioni.forEach((x, i) => riga(T.decisione + ' ' + String(i + 1).padStart(2, '0'), span(x.scelto), span(x.invece, 'invece')));
@@ -271,6 +282,7 @@ if (d.archivio.length){
 riga(T.metodo, testi.metodo);
 riga(T.prossimo, testi.prossimo);
 d.azioni.forEach(x => { const a = document.createElement('a'); a.className = 'cta'; a.href = x.link; a.textContent = x[LANG]; $('azioni').append(a); });
+}
 $('bozza').textContent = T.bozza;
 $('vista').textContent = T.vista;
 
@@ -279,7 +291,8 @@ $('vista').textContent = T.vista;
    esposizione 1,1, campo visivo 26°), si gira trascinando, niente zoom né comandi.
    Il .glb è ottimo_simp con la ghiera (modelli/forma_ottimo.glb). */
 const media = $('media');
-if (d.palco){
+if (d.presto){ /* niente modello né immagine */ }
+else if (d.palco){
   /* ---- il palco: come la sezione "palco" della pagina di Forma ----
      un punto avvicina la vista al pezzo e apre la sua scheda; "vista intera" torna indietro;
      l'interruttore cambia versione (la pellicola ha un punto suo, solo in cucina). */
