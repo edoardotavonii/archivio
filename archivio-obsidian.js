@@ -88,28 +88,6 @@ window.ARCHIVE_OBSIDIAN = [
         "source":  "https://designwanted.com/studio-douze-degres-experimental-approach/"
     },
     {
-        "id":  "inspo-gucci-demna-capi-ibridi",
-        "src":  "images/obsidian/inspo-gucci-demna-capi-ibridi.jpg",
-        "thumb":  "images/obsidian/thumbs/inspo-gucci-demna-capi-ibridi.jpg",
-        "title":  "Capi ibridi termosaldati — Gucci by Demna",
-        "description":  "Dal debutto di Demna da Gucci, Fall/Winter 2026-27 (\"Privavera\"), Palazzo delle Scintille, Milano. Foto: Getty Images, via Numéro.",
-        "domain":  [
-                       "moda",
-                       "brand-identity"
-                   ],
-        "tags":  [
-                     "gucci",
-                     "demna",
-                     "termosaldatura",
-                     "silhouette-ibrida",
-                     "y2k"
-                 ],
-        "addedAt":  "2026-09-28",
-        "kind":  "riferimento",
-        "note":  "Il debutto di Demna da Gucci ha un momento costruttivo preciso che vale più di tutta l\u0027iconografia intorno (le sculture in marmo, Kate Moss, le supermodelle anni \u002790): tute-abito, leggings fusi ai pantaloni, giacche integrate a top in un solo pezzo aderente, uniti non da una cucitura ma da una saldatura a caldo che elimina il bordo visibile tra due categorie di capo. Non è la prima volta che la moda ibrida due tipi di indumento — ma di solito lo fa dichiarando l\u0027ibrido (una zip a vista, un pannello di colore diverso che segna dove finisce l\u0027uno e inizia l\u0027altro).",
-        "source":  "https://numero.com/en/fashion/fashion-week-en/demna-gucci-fall-winter-2026-2027-debut-show-milan/"
-    },
-    {
         "id":  "inspo-gucci-demna-kate-moss-thong",
         "src":  "images/obsidian/inspo-gucci-demna-kate-moss-thong.jpg",
         "thumb":  "images/obsidian/thumbs/inspo-gucci-demna-kate-moss-thong.jpg",
@@ -697,31 +675,6 @@ window.ARCHIVE_OBSIDIAN = [
         "source":  "https://www.pap-magazine.com/en/article/tommy-solovyov-handcrafted-headpieces-art-fashion (repost editoriale di un post/reel Instagram originale di Tommy Solovyov)"
     },
     {
-        "id":  "inspo-balenciaga-fw26-scenografia",
-        "src":  "images/obsidian/inspo-balenciaga-fw26-scenografia.jpg",
-        "thumb":  "images/obsidian/thumbs/inspo-balenciaga-fw26-scenografia.jpg",
-        "title":  "Scenografia FW26 — Balenciaga × Sam Levinson",
-        "description":  "Tre look dalla sfilata Balenciaga Fall/Winter 2026 (ready-to-wear), Champs-Élysées — l\u0027ambiente buio e gli accenni di luce sullo sfondo fanno parte della stessa scenografia. Foto: Hypebae.",
-        "domain":  [
-                       "moda",
-                       "editoriale",
-                       "interior-design"
-                   ],
-        "tags":  [
-                     "balenciaga",
-                     "pierpaolo-piccioli",
-                     "sam-levinson",
-                     "clair-obscur",
-                     "scenografia",
-                     "video-installazione",
-                     "euphoria"
-                 ],
-        "addedAt":  "2026-10-13",
-        "kind":  "riferimento",
-        "note":  "Pierpaolo Piccioli ha costruito la sfilata attorno a un\u0027idea tecnica precisa prima che scenica: il \"clair-obscur\", il contrasto luce/ombra della pittura rinascimentale, preso come principio strutturale e non come semplice mood. Per realizzarlo ha chiamato non uno scenografo di moda ma Sam Levinson, il regista di Euphoria — una scelta di competenza fuori settore che è già parte del contenuto progettuale.",
-        "source":  "https://www.thezoereport.com/fashion/balenciagas-fall-winter-2026-show-review, più Hypebae, The Glass Magazine e Vogue Singapore (vedi Fonte)"
-    },
-    {
         "id":  "inspo-casa-falk-stromboli-lgb",
         "src":  "images/obsidian/inspo-casa-falk-stromboli-lgb.jpg",
         "thumb":  "images/obsidian/thumbs/inspo-casa-falk-stromboli-lgb.jpg",
@@ -1089,26 +1042,6 @@ window.ARCHIVE_OBSIDIAN = [
         "source":  "https://culted.com/fashion/fakemink-skepta-and-more-front-stone-islands-latest-campa/"
     },
     {
-        "id":  "inspo-breuer-wassily",
-        "src":  "images/obsidian/inspo-breuer-wassily.png",
-        "thumb":  "images/obsidian/thumbs/inspo-breuer-wassily.jpg",
-        "title":  "Sedia Wassily — Marcel Breuer",
-        "description":  "Sedia Wassily, 1925 — Marcel Breuer. Immagine: Wikimedia Commons.",
-        "domain":  [
-                       "product-design",
-                       "interior-design",
-                       "architettura"
-                   ],
-        "tags":  [
-                     "bauhaus",
-                     "seduta",
-                     "metallo"
-                 ],
-        "addedAt":  "2026-09-14",
-        "kind":  "riferimento",
-        "note":  "Una sedia che è essenzialmente uno schizzo tecnico reso oggetto: telaio in tubolare d\u0027acciaio piegato a freddo che sostituisce la falegnameria tradizionale, con superfici in tessuto/cuoio tese come vele. È l\u0027esempio perfetto di come un principio tecnico — la lavorazione del tubolare metallico, mutuata dal telaio delle biciclette — possa generare una nuova grammatica formale, non solo un nuovo materiale."
-    },
-    {
         "id":  "inspo-durand-dystopian-series",
         "src":  "images/obsidian/inspo-durand-dystopian-series.jpg",
         "thumb":  "images/obsidian/thumbs/inspo-durand-dystopian-series.jpg",
@@ -1340,27 +1273,6 @@ window.ARCHIVE_OBSIDIAN = [
         "source":  "https://materialdistrict.com/article/linoleum-tiles-that-can-be-remoulded-like-clay/, https://ddw.nl/en/programme/local-linoleum"
     },
     {
-        "id":  "inspo-phyta-fauna",
-        "src":  "images/obsidian/inspo-phyta-fauna.jpg",
-        "thumb":  "images/obsidian/thumbs/inspo-phyta-fauna.jpg",
-        "title":  "Fauna e Apia — Phyta Biodesign",
-        "description":  "Fauna — Phyta Biodesign, Material Matters London 2026. Immagine: Material Matters.",
-        "domain":  [
-                       "architettura",
-                       "product-design"
-                   ],
-        "tags":  [
-                     "design-multispecie",
-                     "facciata",
-                     "ceramica-3d",
-                     "biodiversità-urbana"
-                 ],
-        "addedAt":  "2026-10-15",
-        "kind":  "riferimento",
-        "note":  "La maggior parte del design \"pro-biodiversità\" aggiunge un elemento a parte — una casetta per uccelli appesa a un balcone, un hotel per insetti in un angolo di giardino. Qui l\u0027ospitalità per un\u0027altra specie non è un accessorio: è incisa nella geometria del pannello di facciata stesso, stampato in 3D in ceramica per creare cavità e superfici dimensionate per una specie specifica (un uccello, un\u0027ape solitaria). Il pannello smette di essere \"involucro dell\u0027edificio con un buco per gli animali\" e diventa \"habitat con funzione anche di involucro\" — un\u0027inversione di priorità tra le due funzioni, non solo un\u0027aggiunta.",
-        "source":  "https://materialmatters.design/phyta-biodesign"
-    },
-    {
         "id":  "inspo-studiosaar-pangolin-shield",
         "src":  "images/obsidian/inspo-studiosaar-pangolin-shield.jpg",
         "thumb":  "images/obsidian/thumbs/inspo-studiosaar-pangolin-shield.jpg",
@@ -1575,28 +1487,6 @@ window.ARCHIVE_OBSIDIAN = [
         "kind":  "riferimento",
         "note":  "Non è una scatola con delle sale dentro: è un fascio di linee. Hadid lo descriveva come \"un campo di edifici\", una confluenza di muri che si incrociano e si separano e, così facendo, generano gli spazi interni ed esterni. Le gallerie sono nastri curvi in calcestruzzo a vista che si sovrappongono, si piegano, si attraversano con scale nere sospese. Il percorso non ha un inizio e una fine obbligati: il museo si cammina come un pezzo di città.",
         "source":  "https://en.wikipedia.org/wiki/MAXXI"
-    },
-    {
-        "id":  "inspo-lehanneur-ritratto",
-        "src":  "images/obsidian/inspo-lehanneur-ritratto.png",
-        "thumb":  "images/obsidian/thumbs/inspo-lehanneur-ritratto.jpg",
-        "title":  "Scienza come materiale progettuale — Mathieu Lehanneur",
-        "description":  "Mathieu Lehanneur, ritratto. Immagine: mathieulehanneur.fr.",
-        "domain":  [
-                       "product-design",
-                       "interior-design",
-                       "architettura"
-                   ],
-        "tags":  [
-                     "scienza-e-design",
-                     "farmacologia",
-                     "meraviglia",
-                     "francia"
-                 ],
-        "addedAt":  "2026-09-14",
-        "kind":  "riferimento",
-        "note":  "Designer francese, studio di riferimento anche per Jean-Baptiste Durand, che vi ha lavorato cinque anni prima di intraprendere la propria pratica. Lehanneur ha studiato farmacologia prima del design, e da lì porta un\u0027attenzione reale — non decorativa — al modo in cui corpo, mente e materia si intrecciano. Il suo metodo dichiarato: \"chiudo gli occhi, lascio che le idee arrivino e si compongano da sole, senza disegnare\". Il risultato oscilla tra razionalità tecnica e \"magia\" — la sua definizione di equilibrio tra \"matematica e magia, funzione ed emozione\".",
-        "source":  "https://www.mathieulehanneur.fr/why"
     },
     {
         "id":  "inspo-sanaa-rolex-learning-center",
