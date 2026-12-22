@@ -20,14 +20,14 @@
 <meta property="og:title" content="Edoardo Tavoni — archivio">
 <meta property="og:description" content="Interior & Product Design, IAAD Bologna. Lavori, progetti, riferimenti. Aperto a collaborazioni.">
 <meta property="og:locale" content="it_IT">
-<meta property="og:image" content="og-image.png">
+<meta property="og:image" content="https://edoardotavonii.github.io/archivio/og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="edoardo tavoni / archivio">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Edoardo Tavoni — archivio">
 <meta name="twitter:description" content="Interior & Product Design, IAAD Bologna. Lavori, progetti, riferimenti. Aperto a collaborazioni.">
-<meta name="twitter:image" content="og-image.png">
+<meta name="twitter:image" content="https://edoardotavonii.github.io/archivio/og-image.png">
 
 <!-- chi sei, per i motori di ricerca (MODIFICA se cambia qualcosa) -->
 <script type="application/ld+json">
@@ -613,7 +613,12 @@
   }
   /* i TUOI lavori restano sempre a colori: tra i riferimenti in
      bianco e nero si riconoscono a colpo d'occhio */
-  .tile.mine img{ filter:none; border-color:var(--ink); }
+  .tile.mine .cornice{ display:block; width:100%; height:100%; overflow:hidden; border:1px solid var(--ink); transition:box-shadow .2s ease; }
+  .tile.mine img{ filter:none; border:0; }
+  .tile.mine:hover img{ box-shadow:none; }
+  .tile.mine:hover .cornice{ box-shadow:0 0 0 2px var(--ink); }
+  /* dentro la cornice va il film del lavoro, la cornice fluttua come le altre */
+  .tile.mine canvas{ display:block; width:100%; height:100%; object-fit:cover; pointer-events:none; background:#f2f2f2 center/cover; filter:grayscale(1); } /* toglie il velo verde della codifica: questi film sono in bianco e nero */
   /* voce con un modello 3D (fotogrammetria) */
   .tile .badge3d{
     position:absolute; right:4px; top:4px;
@@ -1425,6 +1430,8 @@
   #intro .ent-legenda figcaption b{ display:block; color:var(--ink); font-size:12px; font-weight:600; }
   #intro.no-cam .ent-legenda{ display:none; }
   @media (max-width:560px){ #intro .ent-legenda{ grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+  /* sul telefono la legenda sta in fondo: prima i tasti per entrare, che finivano fuori dallo schermo */
+  @media (max-width:560px){ #intro .ent-legenda{ order:1; } }
   @media (max-height:600px){ #intro .ent-legenda canvas{ height:44px; } }
   @media (max-height:600px){ #intro .ent-scena{ height:28vh; } }
 
@@ -1683,6 +1690,7 @@ const I18N = {
     collabQ1Label:'Qual è il progetto creativo a cui tieni di più, e perché?', collabQ1Hint:'(facoltativo — puoi anche lasciare un link o descriverlo in breve)',
     collabQ2Label:'Descrivi una situazione in cui hai dovuto risolvere un problema creativo complesso. Cosa hai fatto?',
     collabSend:'invia', collabSubject:'Collaborazione',
+    collabCopia:'copia il messaggio',
     collabMailto:'Si apre il tuo programma di posta con il messaggio pronto. Se non si apre nulla, scrivimi a',
     collabNeedMsg:'Scrivimi almeno due righe prima di inviare.',
     collabBadEmail:"L'indirizzo email non sembra corretto.",
@@ -1788,6 +1796,7 @@ const I18N = {
     collabQ1Label:'Which creative project are you most proud of, and why?', collabQ1Hint:'(optional — feel free to link it or describe it briefly)',
     collabQ2Label:'Describe a time you had to solve a complex creative problem. What did you do?',
     collabSend:'send', collabSubject:'Collaboration',
+    collabCopia:'copy the message',
     collabMailto:'Your mail app opens with the message ready. If nothing opens, write to me at',
     collabNeedMsg:'Write me at least a couple of lines before sending.',
     collabBadEmail:"That email address doesn't look right.",
@@ -2070,7 +2079,15 @@ function t(key){
    ================================================================== */
 
 const ARCHIVE = [
-  // { src: "images/esempio.jpg", title: "Prima voce", year: "2026", description: "La mia prima immagine." },
+  {"id": "film-manico", "src": "images/lavori/film-manico.jpg", "thumb": "images/lavori/film-manico-t.jpg", "clip": "images/lavori/film-manico.mp4", "title": "forma — manico", "year": "2026", "kind": "opera"},
+  {"id": "film-polvere", "src": "images/lavori/film-polvere.jpg", "thumb": "images/lavori/film-polvere-t.jpg", "clip": "images/lavori/film-polvere.mp4", "title": "forma — polvere", "year": "2026", "kind": "opera"},
+  {"id": "film-montaggio", "src": "images/lavori/film-montaggio.jpg", "thumb": "images/lavori/film-montaggio-t.jpg", "clip": "images/lavori/film-montaggio.mp4", "title": "forma — montaggio", "year": "2026", "kind": "opera"},
+  {"id": "film-nodo", "src": "images/lavori/film-nodo.jpg", "thumb": "images/lavori/film-nodo-t.jpg", "clip": "images/lavori/film-nodo.mp4", "title": "alkova — nodo", "year": "2026", "kind": "opera"},
+  {"id": "still-nodo", "src": "images/lavori/still-nodo.jpg", "thumb": "images/lavori/still-nodo-t.jpg", "title": "alkova — nodo, still", "year": "2026", "kind": "opera"},
+  {"id": "still-sede", "src": "images/lavori/still-sede.jpg", "thumb": "images/lavori/still-sede-t.jpg", "title": "alkova — sede M20", "year": "2026", "kind": "opera"},
+  {"id": "still-vite", "src": "images/lavori/still-vite.jpg", "thumb": "images/lavori/still-vite-t.jpg", "title": "alkova — vite M8", "year": "2026", "kind": "opera"},
+  {"id": "still-manicotto", "src": "images/lavori/still-manicotto.jpg", "thumb": "images/lavori/still-manicotto-t.jpg", "title": "alkova — manicotto", "year": "2026", "kind": "opera"},
+  {"id": "still-riduzione", "src": "images/lavori/still-riduzione.jpg", "thumb": "images/lavori/still-riduzione-t.jpg", "title": "alkova — riduzione", "year": "2026", "kind": "opera"},
 ].concat(
   /* + tutte le voci che arrivano da Obsidian (archivio-obsidian.js).
      Non modificarle qui: cambia la nota nel vault e rilancia la sincronizzazione. */
@@ -2180,7 +2197,76 @@ function wrap(v, min, size){
   return r + min;
 }
 
+/* il film si disegna su una tela: un <video> dentro la nuvola 3D dimezza
+   la fluidità di tutta la pagina. Fuori schermo si ferma. */
+let filmati = [];
+const filmVisti = new IntersectionObserver(l => l.forEach(e => {
+  const v = e.target.film; if (!v) return;
+  if (e.isIntersecting) v.play().catch(() => {}); else v.pause();
+}));
+function mettiFilm(tela, src){
+  const v = document.createElement('video');
+  v.muted = v.loop = v.playsInline = true; v.preload = 'auto'; v.src = src;
+  const x = tela.getContext('2d');
+  const disegna = () => {
+    if (v.readyState > 1) x.drawImage(v, 0, 0, tela.width, tela.height);
+    if (tela.film) v.requestVideoFrameCallback ? v.requestVideoFrameCallback(disegna) : setTimeout(disegna, 42);
+  };
+  tela.film = v; filmati.push(tela); filmVisti.observe(tela); disegna();
+}
+function togliFilm(){
+  filmati.forEach(c => { filmVisti.unobserve(c); c.film.pause(); c.film.removeAttribute('src'); c.film = null; });
+  filmati = [];
+}
+
+/* all'entrata i tuoi lavori partono vicini a chi guarda e scoperti; poi,
+   muovendosi nella nuvola, si comportano come tutte le altre immagini */
+let davanti = [];
+const AGIO = 45;   /* margine per fluttuazione e deriva */
+function sulloSchermo(t){
+  const s = PERSPECTIVE / (PERSPECTIVE - t.z), w = t.w * s / 2, h = t.h * s / 2;
+  const x = VW / 2 + t.x * s, y = VH / 2 + t.y * s;
+  return { l: x - w, r: x + w, a: y - h, b: y + h };
+}
+const siToccano = (p, q, m) => p.l < q.r + m && p.r > q.l - m && p.a < q.b + m && p.b > q.a - m;
+function mettiDavanti(t){
+  const stretto = VW < 700;
+  t.w = stretto ? rand(110, 145) : rand(150, 200);
+  t.h = t.w * rand(0.75, 1.1);
+  const lato = stretto ? 14 : 60;
+  for (let k = 0; k < 300; k++){
+    t.z = rand(80, 170);                       /* vicino, ma prima che inizi la dissolvenza */
+    const s = PERSPECTIVE / (PERSPECTIVE - t.z), w = t.w * s / 2, h = t.h * s / 2;
+    t.x = (rand(lato + w, VW - lato - w) - VW / 2) / s;
+    t.y = (rand(80 + h, VH - 110 - h) - VH / 2) / s;
+    const q = sulloSchermo(t);
+    if (!davanti.some(d => siToccano(q, d.q, AGIO * 0.6))){ davanti.push({ t, q }); return; }
+  }
+}
+function mettiSubitoDietro(t, v){              /* le still: un passo dietro ai film, negli spazi liberi */
+  const stretto = VW < 700, lato = stretto ? 10 : 50;
+  t.w = stretto ? rand(95, 125) : rand(140, 180); t.h = t.w * 1.1;
+  for (let k = 0; k < 300; k++){
+    t.z = rand(-380, 20);
+    const s = PERSPECTIVE / (PERSPECTIVE - t.z), w = t.w * s / 2, h = t.h * s / 2;
+    t.x = (rand(lato + w, VW - lato - w) - VW / 2) / s;
+    t.y = (rand(70 + h, VH - 90 - h) - VH / 2) / s;
+    const q = sulloSchermo(t);
+    if (!davanti.some(d => siToccano(q, d.q, stretto ? 6 : 20))){ davanti.push({ t, q }); return; }
+  }
+  t.z = rand(-1400, -500); t.x = rand(-v.x/2, v.x/2); t.y = rand(-v.y/2, v.y/2);   /* non c'è posto: resta più in fondo */
+}
+function scopri(t, v){                         /* un riferimento non parte mai davanti a un tuo lavoro */
+  for (let k = 0; k < 80; k++){
+    const q = sulloSchermo(t);
+    if (!davanti.some(d => t.z > d.t.z - 5 && siToccano(q, d.q, AGIO))) return;
+    t.x = rand(-v.x/2, v.x/2); t.y = rand(-v.y/2, v.y/2);
+    if (k > 40) t.z = rand(FRONT - DEPTH, 60);
+  }
+}
+
 function buildCloud(){
+  togliFilm(); davanti = [];
   world.innerHTML = '';
   tiles = [];
   const items = allItems();
@@ -2221,6 +2307,14 @@ function buildCloud(){
       ax: 0, ay: 0                /* offset di attrazione verso il cursore */
     };
 
+    if (isMine(it) && !it.placeholder && !it.clip){   /* le still stanno subito dietro ai film, mai sopra */
+      mettiSubitoDietro(t, v);
+      el.style.width = t.w + 'px'; el.style.height = t.h + 'px';
+    } else if (isMine(it) && !it.placeholder){
+      mettiDavanti(t);
+      el.style.width = t.w + 'px'; el.style.height = t.h + 'px';
+    } else if (davanti.length) scopri(t, v);
+
     if (it.placeholder){
       el.innerHTML = `<span><span class="no">NO. ${pad(i+1)}</span>vuoto</span>`;
     } else {
@@ -2228,7 +2322,11 @@ function buildCloud(){
       el.setAttribute('aria-label', `${typeof t === 'function' ? t('open') : 'Apri'} ${it.title}`);
       const ha3d = !!modelOf(it);
       el.innerHTML =
-        `<img src="${escHtml(it.thumb || it.src)}" alt="${escHtml(it.title)}" loading="lazy" decoding="async" draggable="false">` +
+        (isMine(it) ? '<span class="cornice">' : '') +
+        (it.clip && !reduceMotion
+          ? `<canvas width="560" height="420" aria-hidden="true" style="background-image:url('${escHtml(it.thumb)}')"></canvas>`
+          : `<img src="${escHtml(it.thumb || it.src)}" alt="${escHtml(it.title)}" loading="lazy" decoding="async" draggable="false">`) +
+        (isMine(it) ? '</span>' : '') +
         (ha3d ? '<span class="badge3d">3D</span>' : '') +
         `<span class="label"><span class="no">NO. ${pad(i+1)}</span> ${escHtml(it.title)}${it.year ? ' · ' + escHtml(it.year) : ''}` +
         (isRef(it) ? ` <span class="kind">${escHtml(typeof t === 'function' ? t('kindRefShort') : 'rif.')}</span>` : '') +
@@ -2239,6 +2337,7 @@ function buildCloud(){
       });
     }
     world.appendChild(el);
+    if (it.clip && !reduceMotion) mettiFilm(el.querySelector('canvas'), it.clip);
     tiles.push(t);
   });
 }
@@ -3402,6 +3501,7 @@ async function startScan(){
       video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 } },
       audio: false
     });
+    if (!scanStarting){ stream.getTracks().forEach(tr => tr.stop()); return; }   /* spento mentre il browser chiedeva il permesso */
     scanVideo.setAttribute('playsinline', '');
     scanVideo.muted = true;
     scanVideo.srcObject = stream;
@@ -3496,9 +3596,10 @@ if (scanToggle){
    è già concesso: nessuna richiesta parte da sola. */
 const MANI_SESSIONE = 'et_mani_accese_v1';
 function maniDiSessione(accese){
-  try { if (accese) sessionStorage.setItem(MANI_SESSIONE, '1'); else sessionStorage.removeItem(MANI_SESSIONE); } catch (e){}
+  try { sessionStorage.setItem(MANI_SESSIONE, accese ? '1' : '0'); } catch (e){}   /* '0' = spente apposta: la camera non riparte da sola */
 }
 const maniEranoAccese = () => { try { return sessionStorage.getItem(MANI_SESSIONE) === '1'; } catch (e){ return false; } };
+const maniSpenteApposta = () => { try { return sessionStorage.getItem(MANI_SESSIONE) === '0'; } catch (e){ return false; } };
 
 /* ---- intro: "show your hands to the camera" ----
    La pagina d'ingresso: il nome, due righe e l'infografica dei gesti
@@ -3522,6 +3623,13 @@ function dismissIntro(){
   intro.classList.add('hide');
   /* lo stage prende il fuoco: frecce e +/- funzionano subito */
   setTimeout(() => { try{ if (currentViewName() === 'archivio') stage.focus({ preventScroll:true }); }catch(e){} }, 50);
+}
+/* "entra col mouse" (o Invio): chi sceglie di non usare le mani spegne anche la camera,
+   pure se stava già partendo, e resta spenta nelle altre pagine di questa visita */
+function entraSenzaMani(){
+  if (scanning || scanStarting) stopScan();
+  maniDiSessione(false);
+  dismissIntro();
 }
 function introSenzaCamera(){
   if (!intro || intro.classList.contains('hide')) return;
@@ -3550,17 +3658,17 @@ intro.addEventListener('pointerup', e => {
   introDown = null;
 });
 intro.addEventListener('click', introEnter);
-/* "entra senza gesti": entra subito, camera accesa o no. Ferma il tocco prima che
-   arrivi all'intro, che altrimenti accenderebbe la camera (introEnter) */
+/* "entra col mouse": entra subito e spegne la camera (vedi entraSenzaMani). Ferma il tocco
+   prima che arrivi all'intro (introEnter) */
 const introSenzaGesti = document.getElementById('introSenzaGesti');
 if (introSenzaGesti){
   ['pointerdown', 'pointerup'].forEach(tipo => introSenzaGesti.addEventListener(tipo, e => e.stopPropagation()));
-  introSenzaGesti.addEventListener('click', e => { e.stopPropagation(); dismissIntro(); });
+  introSenzaGesti.addEventListener('click', e => { e.stopPropagation(); entraSenzaMani(); });
 }
 /* da tastiera: Invio o spazio fanno entrare (su un tasto dell'entrata vale il tasto) */
 document.addEventListener('keydown', e => {
   if (intro.classList.contains('hide') || (e.target && e.target.closest && e.target.closest('button'))) return;
-  if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); dismissIntro(); }
+  if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); entraSenzaMani(); }
 });
 /* chi apre un link diretto (#lavori/…, #archivio/3) non passa dall'intro */
 if (/^#(archivio\/|lavori|about|contatti)/.test(location.hash)) dismissIntro();
@@ -3881,7 +3989,7 @@ function preparaInvito(){
   if (tel) mou.parentNode.insertBefore(mou, cam);
   [cam, mou, entEntraEl].forEach(b => b && ['pointerdown', 'pointerup', 'click'].forEach(tipo => b.addEventListener(tipo, e => e.stopPropagation())));
   cam.addEventListener('click', () => { faseEntrata('carica'); startScan(); });
-  mou.addEventListener('click', () => dismissIntro());
+  mou.addEventListener('click', entraSenzaMani);
   if (entEntraEl) entEntraEl.addEventListener('click', entra);
 }
 /* il video, se c'è: solo nell'invito e nel caricamento */
@@ -4268,7 +4376,8 @@ frame();
 
 /* ---- avvio della camera per l'entrata ----
    Il permesso non parte più all'apertura: prima si spiega, poi si chiede.
-     - permesso già concesso → la camera parte da sola e si salta l'invito;
+     - permesso già concesso → la camera parte da sola e si salta l'invito
+       (non se in questa visita le mani sono state spente: allora resta l'invito);
      - permesso negato o camera impossibile → "clicca per entrare";
      - altrimenti → l'invito, e la richiesta parte dal tasto "accendi la camera"
        (anche sul telefono, dove una richiesta senza gesto viene rifiutata).
@@ -4296,7 +4405,7 @@ frame();
   try{
     if (navigator.permissions && navigator.permissions.query){
       const st = await navigator.permissions.query({ name: 'camera' });
-      if (st.state === 'granted' && !COARSE_PTR){ faseEntrata('carica'); startScan(); return; }
+      if (st.state === 'granted' && !COARSE_PTR && !maniSpenteApposta()){ faseEntrata('carica'); startScan(); return; }
       if (st.state === 'denied'){ introSenzaCamera(); return; }
     }
   }catch(err){ /* Safari senza query 'camera': resta l'invito */ }
@@ -4971,7 +5080,12 @@ const CONTACT_EMAIL = 'edoardotavoni@gmail.com';
       + '?subject=' + encodeURIComponent(oggetto())
       + '&body=' + encodeURIComponent(righe.join('\n'));
     out.classList.remove('ok');
-    out.textContent = t('collabMailto') + ' ' + CONTACT_EMAIL;
+    out.textContent = t('collabMailto') + ' ' + CONTACT_EMAIL + ' ';
+    /* senza un programma di posta non si apre nulla: il testo scritto non va perso, si copia da qui */
+    const copia = document.createElement('button');
+    copia.type = 'button'; copia.className = 'c-copy'; copia.textContent = t('collabCopia');
+    copia.addEventListener('click', () => copyText(righe.join('\n').trim(), copia, t('copied')));
+    out.append(copia);
   }
 
   form.addEventListener('submit', async e => {
@@ -5445,8 +5559,8 @@ applyLang();
     /* lavori = orbit: la sezione apre direttamente lavori-prototipo.html.
        Da un link #lavori la pagina viene sostituita (il "indietro" non ci riporta qui). */
     if (name === 'lavori'){
-      if (/^#lavori/.test(location.hash)) location.replace('lavori-prototipo.html');
-      else location.assign('lavori-prototipo.html');
+      if (/^#lavori/.test(location.hash)) location.replace('lavori-indice.html');
+      else location.assign('lavori-indice.html');
       return;
     }
     if (VISTE.indexOf(name) === -1) name = 'archivio';

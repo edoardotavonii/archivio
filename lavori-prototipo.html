@@ -268,7 +268,7 @@ body.guida #hint{display:none}   /* mentre c'è la guida, il promemoria è di tr
   <a class="wordmark" href="index.html">edoardo tavoni</a>
   <nav class="sitenav">
     <a href="index.html#archivio" data-t="navArchivio">archivio</a>
-    <a href="index.html#lavori" class="current" data-t="navLavori">lavori</a>
+    <a href="lavori-indice.html" class="current" data-t="navLavori">lavori</a>
     <a href="index.html#about" data-t="navAbout">about</a>
     <a href="index.html#contatti" data-t="navContatti">contatti</a>
   </nav>
@@ -292,9 +292,9 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 /* ---- progetti ----
    src: l'immagine della carta (vuota = segnaposto). Il modello 3D a giroscopio
    (es. Forma) arriverà come campo "modello" quando il .glb sarà pronto.
-   link / linkTesto: dove porta l'anteprima: il debrief del lavoro (debrief.html?p=…),
-   che a sua volta porta al progetto quando è online; vuoto = nessun collegamento. */
-/* ---- la lingua: quella scelta nel sito, altrimenti quella del browser (come index.html e debrief.html) ---- */
+   link / linkTesto: dove porta l'anteprima; vuoto = nessun collegamento
+   (i debrief sono tolti dal 23/12: da rifare). */
+/* ---- la lingua: quella scelta nel sito, altrimenti quella del browser (come index.html) ---- */
 const LANG = (() => {
   try { const s = localStorage.getItem('et_lang_v1'); if (s === 'en' || s === 'it') return s; } catch (e){}
   const nav = (navigator.languages && navigator.languages[0]) || navigator.language || 'it';
@@ -309,7 +309,7 @@ const TESTI = {
         consenti: 'consenti la camera…', caricoPct: 'carico le mani… {p}%',
         demo: ['alza una mano aperta', 'ruota il polso', 'pizzica'],
         /* MODIFICA: il vocabolario è quello del sito (muovi · pizzica · tieni fermo), più "ruota il polso" */
-        aiuto: 'ruota il polso per girare · pizzica per aprire', chiudi: 'pizzica o tieni fermo sul collegamento · pizzica fuori per tornare · esc',
+        aiuto: 'ruota il polso per girare · pizzica per aprire', chiudi: 'pizzica fuori per tornare · esc',
         progetto: 'progetto', esperimento: 'esperimento', debrief: 'leggi il debrief', apri: 'apri',
         noCamera: "la camera non c'è in questo browser: ecco l'elenco.", negata: "camera non consentita: ecco l'elenco.",
         noMani: 'mani non disponibili: usa ← →', scia: 'scia: ',
@@ -326,7 +326,7 @@ const TESTI = {
         accendi: 'turn on the camera', vediElenco: 'see the list', camera: 'use your hands', come: 'how', elenco: 'list', salta: 'skip',
         consenti: 'allow the camera…', caricoPct: 'loading hands… {p}%',
         demo: ['raise an open hand', 'turn your wrist', 'pinch'],
-        aiuto: 'turn your wrist to turn · pinch to open', chiudi: 'pinch or hold still on the link · pinch outside to go back · esc',
+        aiuto: 'turn your wrist to turn · pinch to open', chiudi: 'pinch outside to go back · esc',
         progetto: 'project', esperimento: 'experiment', debrief: 'read the debrief', apri: 'open',
         noCamera: 'camera not available in this browser: here is the list.', negata: 'camera not allowed: here is the list.',
         noMani: 'hands unavailable: use ← →', scia: 'trail: ',
@@ -343,18 +343,18 @@ document.title = T.titolo;
 document.querySelectorAll('[data-t]').forEach(el => { el.textContent = T[el.dataset.t]; });
 
 const PROGETTI = [
-  /* testo = la riga del debrief (debrief.html, bozze da rileggere), nelle due lingue; il collegamento porta al debrief */
+  /* testo = una riga sul lavoro, nelle due lingue */
   /* forma e alkova (12/12: tolti dentro la foto e vortex). Il modello di forma è ottimo_simp,
      l'ottimizzazione topologica con la ghiera (forma_metodo/strada/manico_ottimo.glb, compresso con Draco) */
   { nome: 'forma',          tipo: T.progetto,    anno: '2026', src: '',
-    testo: { it: 'un manico per coltello che cresce dalla scansione della mano che lo impugna.', en: 'a knife handle grown from a scan of the hand that holds it.' }[LANG],
-    link: 'debrief.html?p=forma', linkTesto: T.debrief, modello: 'modelli/forma_ottimo.glb' },
+    testo: { it: 'un manico per coltello pensato per nascere dalla mano di chi lo usa.', en: 'a knife handle designed to grow from the hand of the person who uses it.' }[LANG],
+    link: '', modello: 'modelli/forma_ottimo.glb' },
   /* alkova (13/12): il nodo in primo piano della vista 1 delle still (sfera 18 sedi, 9 bracci con manicotto
      e riduzione, 8 viti M8 con rondella), senza tubi; decimato e unito in due mesh per non pesare
      (04_Alkova_studio/still_dettaglio/alkova_still_dettaglio.blend → modelli/alkova_nodo.glb, Draco) */
   { nome: 'alkova',         tipo: T.progetto,    anno: '2026', src: '',
     testo: { it: 'questo arriva presto, stay tuned! (:', en: 'coming soon, stay tuned! (:' }[LANG],
-    link: 'debrief.html?p=alkova', linkTesto: T.debrief, modello: 'modelli/alkova_nodo.glb' },
+    link: '', modello: 'modelli/alkova_nodo.glb' },
 ];
 /* la carta che diventa il progetto (valori ricorrenti nella ricerca, ricerca/trend-grafica-lavori.md) */
 const APRI_MS      = 1200;   /* apertura, power4.inOut */
@@ -972,7 +972,7 @@ $('skip').onclick = $('skip2').onclick = $('toList').onclick = () => { maniDiSes
    ritrova accese qui, senza dover cliccare "accendi la camera" (con le mani non si poteva) */
 const MANI_SESSIONE = 'et_mani_accese_v1';
 function maniDiSessione(accese){
-  try { if (accese) sessionStorage.setItem(MANI_SESSIONE, '1'); else sessionStorage.removeItem(MANI_SESSIONE); } catch (e){}
+  try { sessionStorage.setItem(MANI_SESSIONE, accese ? '1' : '0'); } catch (e){}   /* '0' = spente apposta: la camera non riparte da sola */
 }
 async function riaccendiSeErano(){
   let erano = false; try { erano = sessionStorage.getItem(MANI_SESSIONE) === '1'; } catch (e){}

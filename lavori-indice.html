@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>lavori — Edoardo Tavoni</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23ffffff'/%3E%3Crect x='7' y='7' width='18' height='18' fill='%230a0a0a'/%3E%3C/svg%3E">
+<!-- ==================================================================
+     LAVORI, L'INDICE
+     A sinistra l'elenco: progetto, e sotto le sue voci. A destra una
+     colonna di immagini che scorre fino alla voce scelta.
+       - passi su una voce (o ci arrivi con Tab): la colonna va lì
+       - scorri la pagina: cambia la voce scelta
+       - si muove solo il film al centro
+     Sul telefono: elenco sopra, immagini sotto. Tocchi una voce e la
+     pagina ci va. (I debrief sono tolti dal 23/12: da rifare.)
+     MODIFICA: i lavori stanno in LAVORI qui sotto.
+     ================================================================== -->
+<style>
+/* stessi colori, carattere e testata di index.html */
+:root{
+  --paper:#ffffff; --ink:#0a0a0a; --faint:#6b6b6b; --line:#e3e3e3;
+  --font: Helvetica, "Helvetica Neue", Arial, sans-serif;
+  --testa:3.9rem;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+::selection{background:var(--ink);color:var(--paper)}
+:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+body{background:var(--paper);color:var(--ink);font-family:var(--font);font-size:13px;line-height:1.55;letter-spacing:.01em;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+button{font:inherit;letter-spacing:inherit;color:inherit;background:none;border:0;text-align:left;cursor:pointer}
+
+header{position:fixed;inset:0 0 auto 0;display:flex;justify-content:space-between;align-items:baseline;gap:1rem;padding:1.3rem 1.5rem;z-index:10;background:var(--paper)}
+.wordmark{font-weight:600;letter-spacing:-.01em}
+.sitenav{display:flex;gap:1.1rem}
+.sitenav a{font-size:12px;color:var(--faint);border-bottom:1px solid transparent}
+.sitenav a:hover,.sitenav a.current{color:var(--ink);border-bottom-color:var(--ink)}
+
+main{display:grid;grid-template-columns:minmax(0,1fr) 38vw;column-gap:2rem}
+
+/* l'elenco: fermo, mentre a destra scorrono le immagini */
+.lato{position:sticky;top:0;height:100vh;height:100svh;padding:var(--testa) 0 1.3rem 1.5rem;display:flex;flex-direction:column}
+.viste{display:flex;gap:1.1rem;padding-top:1.2rem}
+.viste a{color:var(--faint)}
+.viste a:hover,.viste [aria-current]{color:var(--ink)}
+.elenco{margin-top:clamp(2rem,22vh,14rem)}
+.riga{display:grid;grid-template-columns:minmax(5.5rem,1.1fr) minmax(7rem,1.2fr) minmax(8rem,1.4fr) 3rem;column-gap:1rem;align-items:baseline}
+.intesta{padding-bottom:.7rem}
+.gruppo{list-style:none}
+.gruppo + .gruppo{margin-top:1.35rem}
+.gruppo .riga{color:var(--faint);transition:color .18s ease}
+.gruppo .riga > *{padding:.1rem 0}
+.gruppo .riga.scelta,.gruppo.attivo .prog,.gruppo.attivo .dato{color:var(--ink)}
+.voce{display:block}
+.prog,.dato{color:var(--faint);transition:color .18s ease}
+.dato{font-variant-numeric:tabular-nums}
+
+/* la colonna */
+.colonna{display:flex;flex-direction:column;gap:6px;padding:calc(50vh - 14.5vw) 0;min-width:0}
+.pezzo{display:block;position:relative;background:#f2f2f2;overflow:hidden}
+.pezzo img,.pezzo video{display:block;width:100%;height:auto;filter:grayscale(1)}
+.pezzo video{position:absolute;left:0;top:0;height:calc(100% + 1px);object-fit:cover;opacity:0}
+.pezzo video.pronto{opacity:1}
+.pezzo .nome{display:none}
+
+@media (max-width:800px){
+  main{display:block}
+  .lato{position:static;height:auto;padding:var(--testa) 1.5rem 2.2rem}
+  .elenco{margin-top:2.2rem}
+  .riga{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) 2.6rem}
+  .riga .tipo{display:none}
+  .gruppo .riga > *{padding:.42rem 0}
+  .colonna{padding:0 0 30vh;gap:1.6rem}
+  .pezzo{background:none;scroll-margin-top:calc(var(--testa) + .6rem)}
+  .pezzo video{height:auto;aspect-ratio:4/3}
+  .pezzo .nome{display:flex;gap:.8rem;padding:.55rem 1.5rem 0;color:var(--faint)}
+  .pezzo .nome b{font-weight:400;color:var(--ink)}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <a class="wordmark" href="index.html">edoardo tavoni</a>
+  <nav class="sitenav">
+    <a href="index.html#archivio" data-t="navArchivio">archivio</a>
+    <a href="lavori-indice.html" class="current" aria-current="page" data-t="navLavori">lavori</a>
+    <a href="index.html#about" data-t="navAbout">about</a>
+    <a href="index.html#contatti" data-t="navContatti">contatti</a>
+  </nav>
+</header>
+
+<main>
+  <div class="lato">
+    <div class="viste"><span aria-current="true" data-t="indice">indice</span><a href="lavori-prototipo.html" data-t="anello">anello</a></div>
+    <div class="elenco" id="elenco">
+      <div class="riga intesta" aria-hidden="true"><span data-t="progetto"></span><span data-t="voce"></span><span class="tipo" data-t="tipo"></span><span data-t="anno"></span></div>
+    </div>
+  </div>
+  <div class="colonna" id="colonna"></div>
+</main>
+
+<script>
+const LANG = (() => {
+  try { const s = localStorage.getItem('et_lang_v1'); if (s === 'en' || s === 'it') return s; } catch (e){}
+  const nav = (navigator.languages && navigator.languages[0]) || navigator.language || 'it';
+  return /^it\b/i.test(nav) ? 'it' : 'en';
+})();
+document.documentElement.lang = LANG;
+const T = {
+  it: { navArchivio:'archivio', navLavori:'lavori', navAbout:'about', navContatti:'contatti', indice:'indice', anello:'anello', progetto:'progetto', voce:'voce', tipo:'tipo', anno:'anno' },
+  en: { navArchivio:'archive', navLavori:'work', navAbout:'about', navContatti:'contact', indice:'index', anello:'ring', progetto:'project', voce:'entry', tipo:'type', anno:'year' },
+}[LANG];
+document.querySelectorAll('[data-t]').forEach(e => { e.textContent = T[e.dataset.t]; });
+if (LANG === 'en') document.title = 'work — Edoardo Tavoni';
+
+/* i lavori. id = il nome del punto nella pagina; img = immagine (l, a: misure in px); film = clip che parte al centro */
+const LAVORI = [
+  { p:'forma', nome:'forma', anno:'2026', tipo:{ it:'manico per coltello', en:'knife handle' }, voci:[
+    { id:'manico',    it:'manico',    en:'handle',   img:'film-manico-t.jpg',    l:560, a:420, film:'film-manico.mp4' },
+    { id:'montaggio', it:'montaggio', en:'assembly', img:'film-montaggio-t.jpg', l:560, a:420, film:'film-montaggio.mp4' },
+    { id:'polvere',   it:'polvere',   en:'powder',   img:'film-polvere-t.jpg',   l:560, a:420, film:'film-polvere.mp4' },
+  ]},
+  { p:'alkova', nome:'alkova', anno:'2026', tipo:{ it:'giunto', en:'joint' }, voci:[
+    { id:'nodo',       it:'nodo',       en:'node',     img:'film-nodo-t.jpg',      l:560,  a:420, film:'film-nodo.mp4' },
+    { id:'sede',       it:'sede M20',   en:'M20 seat', img:'still-sede.jpg',       l:1262, a:1500 },
+    { id:'vite',       it:'vite M8',    en:'M8 bolt',  img:'still-vite.jpg',       l:610,  a:725 },
+    { id:'manicotto',  it:'manicotto',  en:'sleeve',   img:'still-manicotto.jpg',  l:1100, a:1100 },
+    { id:'riduzione',  it:'riduzione',  en:'reducer',  img:'still-riduzione.jpg',  l:1100, a:1100 },
+  ]},
+];
+
+const CALMO = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const stretto = matchMedia('(max-width:800px)');
+const elenco = document.getElementById('elenco'), colonna = document.getElementById('colonna');
+const crea = (tag, classe, testo) => { const e = document.createElement(tag); if (classe) e.className = classe; if (testo != null) e.textContent = testo; return e; };
+const voci = [];
+
+LAVORI.forEach(w => {
+  const g = crea('ul', 'gruppo'); g.setAttribute('aria-label', w.nome);
+  w.voci.forEach((v, i) => {
+    const li = crea('li', 'riga');
+    const a = crea('button', 'voce', v[LANG]); a.type = 'button'; a.setAttribute('aria-label', w.nome + ', ' + v[LANG]);
+    const prog = crea('span', 'prog', i ? '' : w.nome), tipo = crea('span', 'dato tipo', i ? '' : w.tipo[LANG]), anno = crea('span', 'dato', i ? '' : w.anno);
+    li.append(prog, a, tipo, anno); g.append(li);
+    const x = { li, a, g };
+    if (v.img){
+      const pz = crea('div', 'pezzo'); pz.id = w.p + '-' + v.id;
+      const im = crea('img'); im.src = 'images/lavori/' + v.img; im.width = v.l; im.height = v.a; im.alt = w.nome + ', ' + v[LANG]; pz.append(im);
+      if (v.film && !CALMO){
+        const f = crea('video'); f.muted = f.loop = f.playsInline = true; f.preload = 'metadata'; f.src = 'images/lavori/' + v.film; f.setAttribute('aria-hidden', 'true');
+        f.addEventListener('playing', () => f.classList.add('pronto')); pz.append(f); x.film = f;
+      }
+      const nome = crea('span', 'nome'); nome.append(crea('b', '', w.nome), v[LANG]); pz.append(nome);
+      colonna.append(pz); x.pz = pz;
+    }
+    voci.push(x);
+    /* passarci sopra, o arrivarci con Tab, porta la colonna alla voce */
+    let attesa;
+    li.addEventListener('pointerenter', e => { if (e.pointerType !== 'mouse' || stretto.matches) return; clearTimeout(attesa); attesa = setTimeout(() => vai(x), 50); });
+    li.addEventListener('pointerleave', () => clearTimeout(attesa));
+    a.addEventListener('focus', () => { if (a.matches(':focus-visible') && !stretto.matches) vai(x); });
+    /* il clic porta all'immagine: sul telefono scorre la pagina, sul computer la colonna */
+    a.addEventListener('click', () => { if (!stretto.matches) vai(x); else if (x.pz) x.pz.scrollIntoView({ behavior: CALMO ? 'auto' : 'smooth' }); });
+  });
+  elenco.append(g);
+});
+
+/* la voce scelta è nera, le altre grigie; va solo il film scelto */
+let scelta = null;
+function scegli(x){
+  if (x === scelta) return; scelta = x;
+  voci.forEach(v => { v.li.classList.toggle('scelta', v === x); if (v.film && v !== x) v.film.pause(); });
+  document.querySelectorAll('.gruppo').forEach(g => g.classList.toggle('attivo', g === x.g));
+  if (x.film) x.film.play().catch(() => {});
+}
+/* scorrimento: parte deciso e si posa. Un gesto di chi guarda lo ferma subito */
+let corsa = 0, inCorsa = false;
+const ferma = () => { cancelAnimationFrame(corsa); inCorsa = false; };
+['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach(e => addEventListener(e, ev => { if (ev.key !== 'Tab') ferma(); }, { passive:true }));
+function vai(x){
+  scegli(x); if (!x.pz) return;
+  const r = x.pz.getBoundingClientRect(), da = scrollY, max = document.documentElement.scrollHeight - innerHeight;
+  const a = Math.max(0, Math.min(max, da + r.top + r.height / 2 - innerHeight / 2)); ferma();
+  if (CALMO || Math.abs(a - da) < 2){ scrollTo(0, a); return; }
+  const dur = Math.min(1100, 520 + Math.abs(a - da) * .22), t0 = performance.now(); inCorsa = true;
+  corsa = requestAnimationFrame(function passo(t){
+    const u = Math.min(1, Math.max(0, (t - t0) / dur)); scrollTo(0, da + (a - da) * (1 - Math.pow(1 - u, 4)));
+    if (u < 1) corsa = requestAnimationFrame(passo); else inCorsa = false;
+  });
+}
+/* chi scorre a mano sceglie la voce che ha al centro */
+function alCentro(){
+  if (inCorsa) return; let m = null, dm = 1e9; const c = innerHeight * (stretto.matches ? .4 : .5);
+  voci.forEach(v => { if (!v.pz) return; const r = v.pz.getBoundingClientRect(), d = Math.max(0, r.top - c, c - r.bottom); if (d < dm){ dm = d; m = v; } });
+  if (m) scegli(m);
+}
+addEventListener('scroll', alCentro, { passive:true }); addEventListener('resize', alCentro);
+/* tornando con "indietro" il browser rimette la pagina dov'era */
+addEventListener('pageshow', () => { scelta = null; requestAnimationFrame(alCentro); });
+</script>
+</body>
+</html>
