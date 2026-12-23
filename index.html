@@ -3025,10 +3025,41 @@ const scanUI      = document.getElementById('scanUI');
 const scanVideo   = document.getElementById('scanVideo');
 const scanStatus  = document.getElementById('scanStatus');
 const scanLegend  = document.getElementById('scanLegend');
+/* ---- filtro One Euro (lo stesso di orbit, e del Filter CHOP di TouchDesigner) ----
+   A mano ferma filtra tanto e toglie il tremolio, a mano veloce filtra poco e non resta indietro. */
+class UnEuro {
+  constructor(minTaglio, beta, taglioD){ this.minTaglio = minTaglio; this.beta = beta; this.taglioD = taglioD; this.t = null; this.dx = 0; }
+  filtra(x, t){
+    if (!Number.isFinite(x)) return this.t === null ? 0 : this.x;
+    if (this.t === null){ this.t = t; this.x = this.grezzo = x; this.dx = this.v = 0; return x; }
+    const dt = Math.max(1e-3, (t - this.t) / 1000); this.t = t;
+    const alfa = taglio => 1 / (1 + 1 / (2 * Math.PI * taglio * dt)), v = (x - this.grezzo) / dt;
+    this.dx += alfa(this.taglioD) * (v - this.dx); this.grezzo = x;
+    /* per l'anticipo: appena la mano frena vale la velocità di adesso, non la media, se no il cursore va oltre il bersaglio */
+    this.v = v * this.dx > 0 ? Math.sign(v) * Math.min(Math.abs(v), Math.abs(this.dx)) : 0;
+    this.x += alfa(this.minTaglio + this.beta * Math.abs(this.dx)) * (x - this.x);
+    return this.x;
+  }
+  azzera(){ this.t = null; this.dx = this.v = 0; }
+}
+/* la zona della camera che vale tutto lo schermo: prima serviva l'inquadratura intera, e per
+   arrivare al menu o agli angoli la mano usciva dalla camera e si perdeva */
+const ZONA = { x0: .16, x1: .84, y0: .24, y1: .80 };
+const GUADAGNO_X = 1 / (ZONA.x1 - ZONA.x0), GUADAGNO_Y = 1 / (ZONA.y1 - ZONA.y0);
+const puntoMano = p => ({ x: (1 - p.x - ZONA.x0) * GUADAGNO_X, y: (p.y - ZONA.y0) * GUADAGNO_Y });   /* 0..1 sullo schermo, specchiato */
+const nelloSchermo = (v, lato) => Math.max(1, Math.min(lato - 2, v * lato));
+/* aggiorna il cursore di una mano con un'analisi nuova; tFoto = quando la camera ha preso l'immagine */
+function seguiMano(st, visto, lm, tFoto){
+  const p = puntoMano(lm[9]);
+  const x = nelloSchermo(st.fx.filtra(p.x, tFoto), innerWidth), y = nelloSchermo(st.fy.filtra(p.y, tFoto), innerHeight);
+  visto.tx = x; visto.ty = y; visto.vx = st.fx.v * innerWidth; visto.vy = st.fy.v * innerHeight; visto.t = tFoto;
+  return { x, y };
+}
+
 const handCursors = [document.getElementById('handCursorL'), document.getElementById('handCursorR')];
 
 let scanning = false, scanStarting = false, handLandmarker = null;
-const nuovoStatoMano = () => ({ prev: null, pinchWas: false, pinchOnModel: false, sizeSmooth: null, xSmooth: null, ySmooth: null, swipeRefX: null, swipeRefT: 0, vDa: null });
+const nuovoStatoMano = () => ({ prev: null, pinchWas: false, pinchOnModel: false, sizeSmooth: null, swipeRefX: null, swipeRefT: 0, vDa: null, fx: new UnEuro(1.6, 6, 3), fy: new UnEuro(1.6, 6, 3), armato: false, tracce: [], vistaA: -1e9 });
 let handState = [nuovoStatoMano(), nuovoStatoMano()];
 /* gesti "di sistema": un raffreddamento comune evita che un solo
    movimento scateni più cambi di sezione o più aperture dell'indice */
@@ -3058,7 +3089,7 @@ function changeView(dir){
    delle mani. Se il worker non parte (browser vecchio, file mancante),
    si ripiega sul caricamento di prima, sulla pagina.
    handLandmarker diventa { worker } oppure { locale }. */
-let maniInVolo = false;   /* un fotogramma alla volta: il worker non si ingolfa */
+let maniInVolo = 0;   /* fotogrammi in analisi: due con la scheda grafica (così si usano tutti i 30 della camera), uno altrimenti */
 function caricaManoNelWorker(){
   return new Promise((ok, no) => {
     let w;
@@ -3069,11 +3100,11 @@ function caricaManoNelWorker(){
       if (m.tipo === 'progresso'){ if (typeof entrataProgresso === 'function') entrataProgresso(m.ricevuti, m.totale); return; }
       if (m.tipo === 'errore'){ w.terminate(); no(new Error('load worker: ' + m.messaggio)); return; }
       if (m.tipo !== 'pronto') return;
-      w.onerror = () => { maniInVolo = false; };
+      w.onerror = () => { maniInVolo = 0; };
       w.onmessage = ev2 => {
         if (ev2.data.tipo !== 'mani') return;
-        maniInVolo = false;
-        if (scanning) onHands(ev2.data.landmarks);
+        maniInVolo = Math.max(0, maniInVolo - 1);
+        if (scanning) onHands(ev2.data.landmarks, ev2.data.t);
       };
       ok({ worker: w, delegato: m.delegato });
     };
@@ -3524,22 +3555,23 @@ async function startScan(){
        secondo: a piena frequenza il telefono scalda e rallenta. */
     let lastVideoTime = -1, lastSend = 0;
     const MIN_GAP = COARSE_PTR ? 66 : 0;
-    maniInVolo = false;
+    const IN_VOLO = !COARSE_PTR && handLandmarker.delegato === 'GPU' ? 2 : 1;
+    maniInVolo = 0;
     (function pump(){
       if (!scanning) return;
       const now = performance.now();
-      if (maniInVolo && now - lastSend > 1000) maniInVolo = false;
-      if (!maniInVolo && scanVideo.readyState >= 2 && scanVideo.currentTime !== lastVideoTime && (now - lastSend) >= MIN_GAP){
+      if (maniInVolo && now - lastSend > 1000) maniInVolo = 0;
+      if (maniInVolo < IN_VOLO && scanVideo.readyState >= 2 && scanVideo.currentTime !== lastVideoTime && (now - lastSend) >= MIN_GAP){
         lastVideoTime = scanVideo.currentTime; lastSend = now;
         if (handLandmarker.worker){
-          maniInVolo = true;
+          maniInVolo++;
           createImageBitmap(scanVideo).then(
             bmp => handLandmarker.worker.postMessage({ tipo: 'analizza', fotogramma: bmp, t: now }, [bmp]),
-            () => { maniInVolo = false; });
+            () => { maniInVolo = Math.max(0, maniInVolo - 1); });
         } else {
           try{
             const res = handLandmarker.locale.detectForVideo(scanVideo, now);
-            onHands(res && res.landmarks);
+            onHands(res && res.landmarks, now);
           }catch(err){}
         }
       }
@@ -3693,17 +3725,28 @@ function sopra(el, x, y){
    ogni fotogramma (inseguimento misurato sul tempo, come in frame()).
    I gesti (pizzico, pugno…) restano sulla posizione vera dell'analisi. */
 const cursoriVisti = [{ x: null, y: null, tx: 0, ty: 0 }, { x: null, y: null, tx: 0, ty: 0 }];
+const ANTICIPO = { quota: .5, filtro: .02, max: .08, da: 60, a: 320, scivola: .25 };   /* quota: si recupera metà del ritardo; di più, fermandosi di colpo il cursore supera il bersaglio (tutto = 150 px, metà = 20) */
 let panManoX = 0, panManoY = 0;   /* trascinamento della nuvola ancora da applicare */
 let fluidoPrima = performance.now();
 (function maniFluide(now){
   const dt = Math.min((now - fluidoPrima) / 16.7, 3);
   fluidoPrima = now;
   const k = reduceMotion ? 1 : 1 - Math.pow(0.5, dt);
+  const kCur = reduceMotion ? 1 : 1 - Math.pow(ANTICIPO.scivola, dt);
   cursoriVisti.forEach((c, i) => {
     if (handCursors[i].hidden){ c.x = null; return; }   /* ricompare dove si trova, senza scivolare */
     if (c.x === null) return;
-    c.x += (c.tx - c.x) * k;
-    c.y += (c.ty - c.y) * k;
+    let mx = c.tx, my = c.ty;
+    if (now < (c.fermoFino || 0)){ mx = c.fermoX; my = c.fermoY; }      /* appena pizzicato: resta dove ha cliccato */
+    else if (c.t){
+      /* la mano è già più avanti di dove la camera l'ha vista: si anticipa della sua velocità
+         per il ritardo misurato. A mano quasi ferma niente anticipo, se no il tremolio torna */
+      const v = Math.hypot(c.vx, c.vy), peso = Math.max(0, Math.min(1, (v - ANTICIPO.da) / (ANTICIPO.a - ANTICIPO.da)));
+      const eta = Math.min(ANTICIPO.max, ((now - c.t) / 1000 + ANTICIPO.filtro) * ANTICIPO.quota) * peso;
+      mx = Math.max(1, Math.min(innerWidth - 2, c.tx + c.vx * eta)); my = Math.max(1, Math.min(innerHeight - 2, c.ty + c.vy * eta));
+    }
+    c.x += (mx - c.x) * kCur;
+    c.y += (my - c.y) * kCur;
     handCursors[i].style.transform = `translate(${c.x - 14}px, ${c.y - 14}px)`;
   });
   if (panManoX || panManoY){
@@ -3715,7 +3758,7 @@ let fluidoPrima = performance.now();
   requestAnimationFrame(maniFluide);
 })(performance.now());
 
-function trackHand(lm, i){
+function trackHand(lm, i, tFoto){
   const cursor = handCursors[i];
   const st = handState[i];
 
@@ -3725,24 +3768,13 @@ function trackHand(lm, i){
   st.palmo = Math.hypot((lm[9].x - lm[0].x) * innerWidth, (lm[9].y - lm[0].y) * innerHeight);
   st.verso = versoMano(lm);
 
-  /* palmo → cursore virtuale (specchiato, come uno specchio) */
-  const rawX = (1 - lm[9].x) * innerWidth;
-  const rawY = lm[9].y * innerHeight;
-
-  /* smorzamento (media mobile esponenziale) della posizione: il modello
-     restituisce coordinate leggermente diverse a ogni fotogramma anche a
-     mano ferma, ed è quel rumore a dare l'effetto "scattoso". */
-  if (st.xSmooth === null){ st.xSmooth = rawX; st.ySmooth = rawY; }
-  const SMOOTH = 0.65; /* più alto = più morbido (ma più "in ritardo") */
-  st.xSmooth = st.xSmooth * SMOOTH + rawX * (1 - SMOOTH);
-  st.ySmooth = st.ySmooth * SMOOTH + rawY * (1 - SMOOTH);
-  const x = st.xSmooth;
-  const y = st.ySmooth;
+  /* palmo → cursore virtuale (specchiato, come uno specchio), filtrato */
+  const visto = cursoriVisti[i];
+  const { x, y } = seguiMano(st, visto, lm, tFoto);
+  st.vistaA = performance.now();
 
   cursor.hidden = false;
   cursor.style.opacity = 1;
-  const visto = cursoriVisti[i];
-  visto.tx = x; visto.ty = y;
   if (visto.x === null){
     visto.x = x; visto.y = y;
     cursor.style.transform = `translate(${x - 14}px, ${y - 14}px)`;
@@ -3758,14 +3790,26 @@ function trackHand(lm, i){
   const distese = [[8, 6], [12, 10], [16, 14], [20, 18]].filter(([p, n]) => lmDist(lm[p], lm[0]) > lmDist(lm[n], lm[0]) * 1.12).length;
   const fist = st.fistWas ? distese < 3 : distese <= 1;
   st.fistWas = fist;
-  const pinch = !fist && pizzicoChiuso(lm, st.pinchWas);
+  /* il pizzico vale solo se prima le dita si sono viste aperte: riaprendo un pugno, o entrando
+     con le dita già chiuse, partiva un clic che nessuno aveva fatto (come in orbit) */
+  const rPizzico = rapportoPizzico(lm);
+  if (fist) st.armato = false; else if (rPizzico > PIZZICO * 1.5) st.armato = true;
+  const pinch = !fist && (st.armato || st.pinchWas) && pizzicoChiuso(lm, st.pinchWas);
+  st.tracce = st.tracce.filter(q => tFoto - q.t < 400);
+  st.tracce.push({ t: tFoto, x, y, r: rPizzico });
   cursor.classList.toggle('pinch', pinch);
   const modello = window.activeModelViewer && window.activeModelViewer.isConnected ? window.activeModelViewer : null;
   if (pinch && !st.pinchWas){
-    st.pinchOnModel = !!(modello && sopra(modello, x, y));
+    /* chiudendo le dita la mano si sposta: il clic vale dove puntava prima di cominciare a chiuderle */
+    let j = st.tracce.length - 1;
+    while (j > 0 && st.tracce[j - 1].r > st.tracce[j].r) j--;
+    const mira = st.tracce[j];
+    st.pinchOnModel = !!(modello && sopra(modello, mira.x, mira.y));
     if (!st.pinchOnModel){
-      const el = document.elementFromPoint(x, y);
-      const target = el && el.closest ? el.closest(PINCH_TARGET) : null;
+      const bersaglio = p => { const el = document.elementFromPoint(p.x, p.y); return el && el.closest ? el.closest(PINCH_TARGET) : null; };
+      let target = bersaglio(mira), su = mira;
+      if (!target){ su = { x, y }; target = bersaglio(su); }
+      if (target){ visto.fermoX = su.x; visto.fermoY = su.y; visto.fermoFino = performance.now() + 220; }
       if (target){
         if (target.classList.contains('tile')) dragDist = 0;
         if (target.matches('.sitenav a')) guidaEvento('menu');   /* passo "cambia sezione" della guida */
@@ -3777,7 +3821,7 @@ function trackHand(lm, i){
   /* pizzica e muovi sopra un modello 3D = lo ruoti, come se lo
      tenessi in mano: la fotogrammetria si "tocca" */
   if (pinch && st.pinchWas && st.pinchOnModel && st.prev){
-    nudgeModel(-(x - st.prev.x) * 0.012, -(y - st.prev.y) * 0.012, 1);
+    nudgeModel(-(x - st.prev.x) / GUADAGNO_X * 0.012, -(y - st.prev.y) / GUADAGNO_Y * 0.012, 1);
   }
   if (!pinch) st.pinchOnModel = false;
 
@@ -3792,10 +3836,10 @@ function trackHand(lm, i){
   if (fist && !dueDita && st.prev){
     const nellaNuvola = !dialogAperto() && currentViewName() === 'archivio' && !(typeof indexOpen !== 'undefined' && indexOpen);
     if (nellaNuvola){
-      panManoX += (x - st.prev.x) * 1.4;   /* applicato a fotogrammi, in maniFluide */
-      panManoY += (y - st.prev.y) * 1.4;
+      panManoX += (x - st.prev.x) / GUADAGNO_X * 1.4;   /* applicato a fotogrammi, in maniFluide */
+      panManoY += (y - st.prev.y) / GUADAGNO_Y * 1.4;
     } else {
-      scorriConLaMano(x, y, y - st.prev.y);   /* nelle altre pagine: scorri */
+      scorriConLaMano(x, y, (y - st.prev.y) / GUADAGNO_Y);   /* nelle altre pagine: scorri */
     }
   }
 
@@ -3823,7 +3867,7 @@ function trackHand(lm, i){
     else if (now - st.swipeRefT > 260){
       st.swipeRefX = x; st.swipeRefT = now;   /* finestra scaduta: si ricomincia a misurare */
     } else {
-      const dx = x - st.swipeRefX;
+      const dx = (x - st.swipeRefX) / GUADAGNO_X;
       if (Math.abs(dx) > 260 && now - lastGestureAt > GESTURE_COOLDOWN){
         lastGestureAt = now;
         /* con una voce dell'archivio aperta, di lato si sfoglia: successiva / precedente */
@@ -3886,16 +3930,19 @@ let bothDistPrev = null;
    in proporzioni vere (la x corretta per il formato della camera). Sotto PIZZICO si chiude,
    sopra PIZZICO × 1,5 si riapre. */
 const PIZZICO = 0.32;
-function pizzicoChiuso(lm, eraChiuso){
+function rapportoPizzico(lm){
   const f = (scanVideo.videoWidth && scanVideo.videoHeight) ? scanVideo.videoWidth / scanVideo.videoHeight : 4 / 3;
   const d = (a, b) => Math.hypot((lm[a].x - lm[b].x) * f, lm[a].y - lm[b].y);
-  const r = d(4, 8) / (d(0, 9) || 1e-3);
+  return d(4, 8) / (d(0, 9) || 1e-3);
+}
+function pizzicoChiuso(lm, eraChiuso){
+  const r = rapportoPizzico(lm);
   return eraChiuso ? r < PIZZICO * 1.5 : r < PIZZICO;
 }
 
 /* tieni fermo = clic: i tasti che lo accettano, e il tempo */
 const SOSTA_TASTI = '.sitenav a, .close, .cw-close, #scanCome, #ggSalta, #scanLegendClose, .ent-entra, [data-sosta]';
-const SOSTA_MS = 1200, SOSTA_RAGGIO = 26;
+const SOSTA_MS = 1200, SOSTA_RAGGIO = 36;
 const soste = [{ el: null, da: 0, x: 0, y: 0, fatto: false }, { el: null, da: 0, x: 0, y: 0, fatto: false }];
 function sostaClic(i, x, y, aperta, now){
   const s = soste[i], cursore = handCursors[i];
@@ -4018,7 +4065,7 @@ function entrataPronta(){ ent.pronto = true; }
 function entrataProgresso(ricevuti, totale){ ent.progresso = totale ? Math.min(1, ricevuti / totale) : -1; }
 
 /* le mani, finché l'entrata è aperta (da onHands): non comandano il sito, servono ai passi */
-function entrataMani(list, lontane){
+function entrataMani(list, lontane, tFoto){
   const now = performance.now(), c = handCursors[0], cv = cursoriVisti[0];
   ent.lontane = lontane;
   if (!list.length){
@@ -4030,10 +4077,8 @@ function entrataMani(list, lontane){
   }
   ent.mani = list; ent.vistaA = now;
   const lm = list[0];
-  const rawX = (1 - lm[9].x) * innerWidth, rawY = lm[9].y * innerHeight;
-  if (ent.cur.x === null){ ent.cur.x = rawX; ent.cur.y = rawY; }
-  ent.cur.x = ent.cur.x * 0.65 + rawX * 0.35;
-  ent.cur.y = ent.cur.y * 0.65 + rawY * 0.35;
+  if (ent.cur.x === null){ handState[0].fx.azzera(); handState[0].fy.azzera(); }
+  Object.assign(ent.cur, seguiMano(handState[0], cv, lm, tFoto));   /* stesso cursore del sito */
   ent.cur.palmo = Math.hypot((lm[9].x - lm[0].x) * innerWidth, (lm[9].y - lm[0].y) * innerHeight);
   ent.cur.verso = versoMano(lm);
   const eraPizzico = ent.cur.pinch;
@@ -4042,7 +4087,6 @@ function entrataMani(list, lontane){
   /* il cursore si vede da "muovi" in poi: è lì che si impara */
   if (ent.fase !== 'muovi' && ent.fase !== 'entra'){ c.hidden = true; return; }
   c.hidden = false; c.style.opacity = 1;
-  cv.tx = ent.cur.x; cv.ty = ent.cur.y;
   if (cv.x === null){ cv.x = ent.cur.x; cv.y = ent.cur.y; c.style.transform = `translate(${cv.x - 14}px, ${cv.y - 14}px)`; }
   c.classList.toggle('pinch', ent.cur.pinch);
   if (ent.fase === 'entra' && entEntraEl){
@@ -4292,28 +4336,52 @@ function manoMisura(lm){
 
 /* (nell'entrata, la mano oltre la soglia fa comparire "avvicinati: la mano deve riempire la sagoma": vedi cicloEntrata) */
 
-function onHands(list){
-  list = list || [];
-  const misure = list.slice(0, 2).map(manoMisura);
-  maniVicine = [0, 1].map(i => misure[i] !== undefined && misure[i] >= (maniVicine[i] ? MANO_LONTANA : MANO_VICINA));
-  const troppoLontane = list.length > 0 && !maniVicine.some(Boolean);
-  list = list.filter((lm, i) => maniVicine[i]);
+/* ogni mano tiene il suo posto (cursore, pizzico, pugno): il modello a volte scambia l'ordine
+   delle due mani, e il cursore saltava dall'una all'altra. Vale la più vicina a dov'era. */
+const TENUTA = 250;   /* ms: se la mano si perde per meno di così, non è successo niente */
+const posti = [{ x: 0, y: 0, t: -1e9 }, { x: 0, y: 0, t: -1e9 }];
+function assegnaPosti(list, ora){
+  const L = list.slice(0, 2).map(lm => ({ lm, x: lm[9].x, y: lm[9].y })), out = [null, null];
+  const d = (m, i) => Math.hypot(m.x - posti[i].x, m.y - posti[i].y), viva = posti.map(p => ora - p.t < 400);
+  if (L.length === 2){
+    let primo;
+    if (viva[0] && viva[1]) primo = d(L[0], 0) + d(L[1], 1) <= d(L[1], 0) + d(L[0], 1) ? 0 : 1;
+    else if (viva[0]) primo = d(L[0], 0) <= d(L[1], 0) ? 0 : 1;
+    else if (viva[1]) primo = d(L[0], 1) <= d(L[1], 1) ? 1 : 0;
+    else primo = L[0].x > L[1].x ? 0 : 1;               /* immagine specchiata: la prima è quella a sinistra sullo schermo */
+    out[0] = L[primo]; out[1] = L[1 - primo];
+  } else if (L.length === 1) out[viva[1] && (!viva[0] || d(L[0], 1) < d(L[0], 0)) ? 1 : 0] = L[0];
+  out.forEach((m, i) => { if (m) Object.assign(posti[i], { x: m.x, y: m.y, t: ora }); });
+  return out.map(m => m && m.lm);
+}
+
+function onHands(list, tFoto){
+  const ora = performance.now();
+  if (!Number.isFinite(tFoto)) tFoto = ora;
+  const mani = assegnaPosti(list || [], ora);
+  const misure = mani.filter(Boolean).map(manoMisura);
+  maniVicine = mani.map((lm, i) => lm ? manoMisura(lm) >= (maniVicine[i] ? MANO_LONTANA : MANO_VICINA) : maniVicine[i] && ora - posti[i].t < TENUTA);
+  const valide = mani.map((lm, i) => lm && maniVicine[i] ? lm : null);
+  list = valide.filter(Boolean);
+  const troppoLontane = misure.length > 0 && !list.length;
   if (TARATURA) window.__manoMisure = misure;
   const taratura = () => { if (TARATURA && misure.length) scanStatus.textContent += ' · ' + misure.map(m => m.toFixed(3)).join(' / '); };
 
   if (introAperta()){
-    entrataMani(list, troppoLontane);
+    entrataMani(list, troppoLontane, tFoto);
     if (TARATURA){ scanStatus.textContent = t(troppoLontane ? 'scanFar' : 'scanShow'); taratura(); }
     return;
   }
 
+  let inAttesa = false;
   for (let i = 0; i < 2; i++){
-    if (!list[i]){
+    if (!valide[i]){
+      if (!handCursors[i].hidden && ora - handState[i].vistaA < TENUTA){ inAttesa = true; continue; }   /* persa per un attimo: resta com'era */
       handCursors[i].hidden = true;
       handCursors[i].classList.remove('pinch');
       handState[i].prev = null;
-      handState[i].xSmooth = null;
-      handState[i].ySmooth = null;
+      handState[i].fx.azzera(); handState[i].fy.azzera();
+      handState[i].armato = false; handState[i].fistWas = false; handState[i].tracce = [];
       handState[i].swipeRefX = null;
       handState[i].pinchWas = false;
       handState[i].pinchOnModel = false;
@@ -4323,13 +4391,14 @@ function onHands(list){
   guidaVisibilita();
   mostraGuidaVoce();
   if (!list.length){
+    if (inAttesa) return;
     scanStatus.textContent = t(troppoLontane ? 'scanFar' : 'scanNoHands');
     taratura();
     mouseX = null; mouseY = null; bothDistPrev = null;
     return;
   }
 
-  const results = list.slice(0, 2).map((lm, i) => trackHand(lm, i));
+  const results = valide.map((lm, i) => lm && trackHand(lm, i, tFoto)).filter(Boolean);
   const anyPinch = results.some(r => r.pinch);
   const anyFist  = results.some(r => r.fist);
   const bothPinch = list.length === 2 && results[0].pinch && results[1].pinch;
@@ -4349,7 +4418,7 @@ function onHands(list){
       if (currentViewName() === 'archivio' && typeof toggleIndex === 'function') toggleIndex();
     }
   }
-  bothPinchWas = bothPinch;
+  if (!inAttesa) bothPinchWas = bothPinch;
 
   scanStatus.textContent = list.length > 1
     ? (bothPinch ? t('scanBoth') : anyPinch ? t('scanClick') : anyFist ? t('scanDrag') : t('scanTwo'))
