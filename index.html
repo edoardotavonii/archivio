@@ -2082,6 +2082,8 @@ const ARCHIVE = [
   {"id": "film-manico", "src": "images/lavori/film-manico.jpg", "thumb": "images/lavori/film-manico-t.jpg", "clip": "images/lavori/film-manico.mp4", "title": "forma — manico", "year": "2026", "kind": "opera"},
   {"id": "film-polvere", "src": "images/lavori/film-polvere.jpg", "thumb": "images/lavori/film-polvere-t.jpg", "clip": "images/lavori/film-polvere.mp4", "title": "forma — polvere", "year": "2026", "kind": "opera"},
   {"id": "film-montaggio", "src": "images/lavori/film-montaggio.jpg", "thumb": "images/lavori/film-montaggio-t.jpg", "clip": "images/lavori/film-montaggio.mp4", "title": "forma — montaggio", "year": "2026", "kind": "opera"},
+  {"id": "film-vassoio", "src": "images/lavori/film-vassoio.jpg", "thumb": "images/lavori/film-vassoio-t.jpg", "clip": "images/lavori/film-vassoio.mp4", "title": "forma — vassoio", "year": "2026", "kind": "opera"},
+  {"id": "film-calco", "src": "images/lavori/film-calco.jpg", "thumb": "images/lavori/film-calco-t.jpg", "clip": "images/lavori/film-calco.mp4", "title": "forma — calco", "year": "2026", "kind": "opera"},
   {"id": "film-nodo", "src": "images/lavori/film-nodo.jpg", "thumb": "images/lavori/film-nodo-t.jpg", "clip": "images/lavori/film-nodo.mp4", "title": "alkova — nodo", "year": "2026", "kind": "opera"},
   {"id": "still-nodo", "src": "images/lavori/still-nodo.jpg", "thumb": "images/lavori/still-nodo-t.jpg", "title": "alkova — nodo, still", "year": "2026", "kind": "opera"},
   {"id": "still-sede", "src": "images/lavori/still-sede.jpg", "thumb": "images/lavori/still-sede-t.jpg", "title": "alkova — sede M20", "year": "2026", "kind": "opera"},
@@ -2229,7 +2231,7 @@ function sulloSchermo(t){
   return { l: x - w, r: x + w, a: y - h, b: y + h };
 }
 const siToccano = (p, q, m) => p.l < q.r + m && p.r > q.l - m && p.a < q.b + m && p.b > q.a - m;
-function mettiDavanti(t){
+function mettiDavanti(t, v){
   const stretto = VW < 700;
   t.w = stretto ? rand(110, 145) : rand(150, 200);
   t.h = t.w * rand(0.75, 1.1);
@@ -2242,6 +2244,7 @@ function mettiDavanti(t){
     const q = sulloSchermo(t);
     if (!davanti.some(d => siToccano(q, d.q, AGIO * 0.6))){ davanti.push({ t, q }); return; }
   }
+  mettiSubitoDietro(t, v);                     /* davanti è pieno (telefono): un passo dietro, mai sopra un altro film */
 }
 function mettiSubitoDietro(t, v){              /* le still: un passo dietro ai film, negli spazi liberi */
   const stretto = VW < 700, lato = stretto ? 10 : 50;
@@ -2311,7 +2314,7 @@ function buildCloud(){
       mettiSubitoDietro(t, v);
       el.style.width = t.w + 'px'; el.style.height = t.h + 'px';
     } else if (isMine(it) && !it.placeholder){
-      mettiDavanti(t);
+      mettiDavanti(t, v);
       el.style.width = t.w + 'px'; el.style.height = t.h + 'px';
     } else if (davanti.length) scopri(t, v);
 
